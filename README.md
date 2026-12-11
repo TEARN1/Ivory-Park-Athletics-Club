@@ -67,6 +67,10 @@ Run `ipac_schema.sql`, then `supabase/ipac_security.sql`, in the Supabase SQL ed
 - nobody can make themselves a coach; every change is written to `ipac_audit_log`;
 - `select ipac_erase_athlete('<uuid>')` deletes one person everywhere (POPIA request).
 
+Make the first coach once: Supabase → Authentication → Add user (their email), copy the user id, then run
+`insert into ipac_profiles (id, name, role) values ('<user id>', 'Coach name', 'coach');`.
+Coaches then sign in from Club tab → Coach sign-in with an emailed link (no password in the app).
+
 The AI key is never stored in Supabase. Phones without a Supabase sign-in keep working from their own storage and the club server.
 Nightly backup: add the repository secret `SUPABASE_DB_URL`; the "Nightly Supabase backup" workflow keeps 30 days of dumps
 of the `ipac_*` tables as private workflow artifacts. Every push runs the tests and build ("Tests and build" workflow).
