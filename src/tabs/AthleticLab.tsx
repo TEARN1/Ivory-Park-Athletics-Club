@@ -122,7 +122,7 @@ function PacingModule() {
                   <td><b>{p.name}</b></td>
                   <td><b>{p.riegelFmt}</b></td>
                   <td>{p.cameronFmt}</td>
-                  <td>{p.paceFmt}/km</td>
+                  <td>{p.paceFmt}</td>
                 </tr>
               ))}
             </tbody>

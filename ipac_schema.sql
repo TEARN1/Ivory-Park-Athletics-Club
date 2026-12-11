@@ -137,3 +137,18 @@ CREATE POLICY "Allow Insert Attendance" ON public.ipac_attendance FOR INSERT WIT
 CREATE POLICY "Allow Insert Alarms" ON public.ipac_alarms FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow Insert Profiles" ON public.ipac_profiles FOR INSERT WITH CHECK (true);
 CREATE POLICY "Athletes Insert Own Chats" ON public.ipac_coach_chats FOR INSERT WITH CHECK (true);
+
+-- =========================================================================
+-- 10. IPAC CLUB SETTINGS (Shared AI config across squad devices)
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.ipac_club_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.ipac_club_settings ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Public Read Club Settings" ON public.ipac_club_settings FOR SELECT USING (true);
+CREATE POLICY "Allow Upsert Club Settings" ON public.ipac_club_settings FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow Update Club Settings" ON public.ipac_club_settings FOR UPDATE USING (true) WITH CHECK (true);

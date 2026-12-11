@@ -10,6 +10,7 @@ import {
 } from "../lib/alarms";
 import { qrSvg } from "../lib/join";
 import { playAlarmTone, playToneSweep, say, vibrate } from "../lib/sound";
+import { getCurrentAthlete } from "../lib/auth";
 
 export interface TeamMemberStatus {
   id: string;
@@ -60,7 +61,22 @@ export default function TeamDispatch({
   const [alarm, setAlarm] = useState<CoachAlarm>(() => loadCoachAlarm() ?? defaultCoachAlarm());
   const [alarmPlaying, setAlarmPlaying] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
-  const [members, setMembers] = useState<TeamMemberStatus[]>(DEFAULT_MEMBERS);
+  const [members, setMembers] = useState<TeamMemberStatus[]>(() => {
+    const ca = getCurrentAthlete();
+    if (!ca) return DEFAULT_MEMBERS;
+    if (DEFAULT_MEMBERS.some((m) => m.name.toLowerCase() === ca.name.toLowerCase())) return DEFAULT_MEMBERS;
+    const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const meStatus: TeamMemberStatus = {
+      id: ca.id,
+      name: ca.name,
+      bib: ca.bib,
+      checkInState: "awake",
+      readAt: nowStr,
+      checkInAt: nowStr,
+      locationNote: ca.section || "Freedom Drive",
+    };
+    return [meStatus, ...DEFAULT_MEMBERS];
+  });
   const [statusMsg, setStatusMsg] = useState("");
 
   // Team & Individual Call State
@@ -476,6 +492,20 @@ export default function TeamDispatch({
 
             <button
               type="button"
+              className="ipac-btn ipac-btn-primary"
+              style={{ fontSize: "0.88rem", background: "#16a34a", borderColor: "#15803d", color: "#ffffff" }}
+              onClick={() => {
+                const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
+                window.open(waUrl, "_blank", "noopener,noreferrer");
+                setStatusMsg("Opening WhatsApp to post training program to club group.");
+              }}
+              title="Post training program and alarm link directly into WhatsApp squad group"
+            >
+              Post to WhatsApp Group
+            </button>
+
+            <button
+              type="button"
               className="ipac-btn ipac-btn-outline"
               style={{ fontSize: "0.88rem" }}
               onClick={async () => {
@@ -495,6 +525,9 @@ export default function TeamDispatch({
               Show Offline Alarm QR Code
             </button>
           </div>
+          <p className="ipac-hint" style={{ margin: "6px 0 0", fontSize: "0.78rem" }}>
+            Post to WhatsApp Group shares: <b>{alarm.programTitle} ({alarm.distanceKm || 5} km)</b> for squad <b>{alarm.targetSquad.toUpperCase()}</b> departing at {alarm.departureTime || "05:15"}.
+          </p>
         </div>
 
         {statusMsg && (

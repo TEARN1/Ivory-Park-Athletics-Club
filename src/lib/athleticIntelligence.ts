@@ -28,7 +28,7 @@ export function cameronRacePredictor(baselineDistM: number, baselineTimeSec: num
   const d2Km = targetDistM / 1000;
   const ratio = (13.49681 - 0.048865 * d1Km + 2.438936 / Math.pow(d1Km, 0.4)) /
                 (13.49681 - 0.048865 * d2Km + 2.438936 / Math.pow(d2Km, 0.4));
-  return Math.round((baselineTimeSec / d1Km) * d2Km * (1 / ratio));
+  return Math.round((baselineTimeSec / d1Km) * d2Km * ratio);
 }
 
 /** 3. Negative Split Pacing Strategy (Front 51% vs Back 49% elapsed time) */

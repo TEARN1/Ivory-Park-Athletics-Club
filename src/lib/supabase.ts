@@ -21,6 +21,7 @@ export const IPAC_TABLES = {
   NOTICES: "ipac_notices",
   PROFILES: "ipac_profiles",
   COACH_CHATS: "ipac_coach_chats",
+  CLUB_SETTINGS: "ipac_club_settings",
 } as const;
 
 const STORAGE_KEY = "ipac_supabase_config";

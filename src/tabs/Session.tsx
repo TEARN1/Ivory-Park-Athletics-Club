@@ -8,6 +8,7 @@ import { loadHistory } from "../lib/store";
 import * as W from "../lib/workout";
 import { Confirm, download } from "../ui";
 import { authenticateWithBiometrics } from "../lib/biometrics";
+import { getCurrentAthlete } from "../lib/auth";
 
 type Act = (f: (x: S.Session) => S.Session) => void;
 export interface SessionProps {
@@ -45,6 +46,26 @@ function Setup({ s, act, pending, serverOn, distances, joinSlot, members, onSave
         <p className="ipac-hint" style={{ margin: "4px 0 10px" }}>
           Open training check-in: Athletes tap Join Training on their phones or check in below with their name and license number.
         </p>
+        {(() => {
+          const ca = getCurrentAthlete();
+          if (ca && !s.runners.some((r) => r.name.toLowerCase() === ca.name.toLowerCase() || (ca.bib && r.bib === ca.bib))) {
+            return (
+              <div style={{ marginBottom: "10px" }}>
+                <button
+                  type="button"
+                  className="ipac-btn ipac-btn-outline ipac-btn-wide"
+                  style={{ borderColor: "var(--color-ok)", color: "var(--color-ok)", fontWeight: 700, fontSize: "0.85rem" }}
+                  onClick={() => {
+                    act((x) => S.addRunner(x, ca.name, ca.bib || S.nextBib(x)));
+                  }}
+                >
+                  + Add Myself ({ca.name}, Bib {ca.bib || "Auto"}) to Start Line
+                </button>
+              </div>
+            );
+          }
+          return null;
+        })()}
         {regulars.length > 0 && <button className="ipac-btn ipac-btn-outline ipac-btn-wide ipac-regulars" onClick={() => act((x) => regulars.reduce((acc, m) => checkIn(acc, m, S.nextBib(acc)), x))}>Check in {regulars.length} club runner{regulars.length > 1 ? "s" : ""}</button>}
         {blocked.length > 0 && <p className="ipac-hint">Not checked in until a parent or guardian's consent is recorded: {blocked.map((m) => m.name).join(", ")}.</p>}
         <form className="ipac-add" onSubmit={(e) => {

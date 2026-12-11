@@ -29,6 +29,7 @@ import AICoachHub from "./ui/AICoachHub";
 import AthleteProfileModal from "./ui/AthleteProfileModal";
 import HeaderMenu from "./ui/HeaderMenu";
 import { getCurrentAthlete, type AthleteProfile } from "./lib/auth";
+import { fetchClubAiConfigFromCloud, importClubAiFromHash } from "./lib/aiQuota";
 import { loadClubSchedule } from "./lib/schedule";
 import { isTourCompleted } from "./lib/tour";
 import { Confirm, Icons } from "./ui";
@@ -65,7 +66,6 @@ export default function App() {
       return "athlete";
     }
   });
-  const [speedDialOpen, setSpeedDialOpen] = useState(false);
   const [showSos, setShowSos] = useState(false);
   const [sosLocation, setSosLocation] = useState<{ lat: number; lon: number; accuracy: number } | null>(null);
   const [sosSiren, setSosSiren] = useState(false);
@@ -99,8 +99,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadSession().then((x) => { const v = x ?? S.newSession(); ref.current = v; setS(v); });
-    loadConfig().then((c) => { setCfg(c); if (!deepLink && !c.token && c.serverUrl) setTab("today"); });
+    loadSession().then((x) => {
+      let v = x ?? S.newSession();
+      if (S.phase(v) === "setup" && v.date < localDate()) {
+        v = { ...v, date: localDate() };
+      }
+      ref.current = v;
+      setS(v);
+    });
+    loadConfig().then((c) => {
+      setCfg(c);
+      fetchClubAiConfigFromCloud(c.serverUrl).catch(() => {});
+      if (!deepLink && !c.token && c.serverUrl) setTab("today");
+    });
     loadPrefs().then((p) => { setPrefsState(p); applyPrefs(p); });
     loadClub().then((c) => { loaded.current.club = true; setClubState(c); }); loadHistory().then((h) => { loaded.current.history = true; setHistory(h); }); kvGet<LiveJoin>("liveJoin").then((j) => j && setLiveJoinState(j));
 
@@ -155,6 +166,18 @@ export default function App() {
   const showToast = useCallback((msg: string, undo?: () => void) => {
     clearTimeout(tid.current); setToast({ id: Date.now(), msg, undo }); tid.current = setTimeout(() => setToast(null), 6000);
   }, []);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== "undefined" && window.location.hash.includes("ai=")) {
+        const imported = importClubAiFromHash(window.location.hash);
+        if (imported) {
+          window.history?.replaceState?.(null, "", window.location.pathname + window.location.search);
+          showToast(`Club AI activated for your profile (${imported.updatedBy || "Club Admin"})`);
+        }
+      }
+    } catch {}
+  }, [showToast]);
 
   const triggerWakeUp = useCallback((a: CoachAlarm) => {
     setActiveAlarm(a);
@@ -351,7 +374,6 @@ export default function App() {
   const go = (t: Tab) => {
     setTab(t);
     setSheet(false);
-    setSpeedDialOpen(false);
     try { window.location.hash = `#${t}`; } catch {}
     window.scrollTo(0, 0);
   };
@@ -367,7 +389,7 @@ export default function App() {
     <div className="ipac-shell">
       <header className="ipac-head"><div className="ipac-head-in">
         <img className="ipac-logo" src={logo} alt="Ivory Park Athletics Club logo" />
-        <div className="ipac-title"><h1>Ivory Park Athletics Club</h1><p>{s.date} · {s.distanceKm} km</p></div>
+        <div className="ipac-title"><h1>Ivory Park Athletics Club</h1><p>{s.date || localDate()} · {s.distanceKm || 5} km</p></div>
         <div className="ipac-head-actions">
           {prefs.enableAICoach !== false && (
             <button
@@ -416,6 +438,7 @@ export default function App() {
             enableAICoach={prefs.enableAICoach !== false}
             onOpenTour={() => setShowTour(true)}
             onOpenInstall={() => setShowInstall(true)}
+            onOpenSos={() => setShowSos(true)}
             isNight={isNight}
             onToggleTheme={() => setPrefs({ ...prefs, mode: isNight ? "light" : "dark" })}
             showToast={showToast}
@@ -618,102 +641,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Quick-Action Floating Speed Dial */}
-      <div className="ipac-speed-dial-wrap">
-        {speedDialOpen && (
-          <div className="ipac-speed-dial-menu" role="menu">
-            <button
-              type="button"
-              className="ipac-speed-dial-item ipac-sd-sos"
-              role="menuitem"
-              onClick={() => { setSpeedDialOpen(false); setShowSos(true); }}
-            >
-              <span className="ipac-sd-icon">SOS</span>
-              <span className="ipac-sd-label">Emergency SOS</span>
-            </button>
-            {prefs.enableAICoach !== false && (
-              <button
-                type="button"
-                className="ipac-speed-dial-item"
-                role="menuitem"
-                onClick={() => {
-                  setSpeedDialOpen(false);
-                  setShowAICoach(true);
-                }}
-              >
-                <span className="ipac-sd-icon" style={{ color: "#38bdf8", fontWeight: 900 }}>COACH</span>
-                <span className="ipac-sd-label">Head Coach</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="ipac-speed-dial-item"
-              role="menuitem"
-              onClick={() => {
-                setSpeedDialOpen(false);
-                vibrate([40, 40]);
-                say("Split timestamp recorded");
-                showToast(`Split recorded at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
-              }}
-            >
-              <span className="ipac-sd-icon">SPLIT</span>
-              <span className="ipac-sd-label">Record Split</span>
-            </button>
-            <button
-              type="button"
-              className="ipac-speed-dial-item"
-              role="menuitem"
-              onClick={() => {
-                setSpeedDialOpen(false);
-                go("session");
-              }}
-            >
-              <span className="ipac-sd-icon">RUN</span>
-              <span className="ipac-sd-label">Run & HUD</span>
-            </button>
-            <button
-              type="button"
-              className="ipac-speed-dial-item"
-              role="menuitem"
-              onClick={() => {
-                setSpeedDialOpen(false);
-                if ("geolocation" in navigator) {
-                  navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                      kvSet("ipac_last_gps", {
-                        lat: pos.coords.latitude,
-                        lon: pos.coords.longitude,
-                        accuracy: Math.round(pos.coords.accuracy),
-                        at: Date.now(),
-                      });
-                      say("Pickup beacon transmitted");
-                      showToast(`Gate pickup location locked (+/- ${Math.round(pos.coords.accuracy)}m)`);
-                    },
-                    () => { showToast("Could not acquire GPS position"); },
-                    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-                  );
-                }
-              }}
-            >
-              <span className="ipac-sd-icon">PICKUP</span>
-              <span className="ipac-sd-label">Pick Me Up</span>
-            </button>
-          </div>
-        )}
-        <button
-          type="button"
-          className={`ipac-speed-dial-btn ${speedDialOpen ? "ipac-sd-open" : ""}`}
-          aria-label="Quick Actions"
-          aria-expanded={speedDialOpen}
-          onClick={() => {
-            vibrate(20);
-            setSpeedDialOpen((v) => !v);
-          }}
-        >
-          {speedDialOpen ? "x" : "+"}
-        </button>
-      </div>
-
       {/* Emergency SOS Beacon Modal */}
       {showSos && (
         <div className="ipac-scrim" onClick={(e) => e.target === e.currentTarget && setShowSos(false)}>
@@ -811,6 +738,8 @@ export default function App() {
           history={history}
           roleMode={roleMode}
           currentAthlete={currentAthlete}
+          serverUrl={cfg.serverUrl}
+          coachToken={cfg.token}
           onOpenProfileModal={() => setShowAthleteProfileModal(true)}
           onTriggerAlarmPreview={() => triggerWakeUp(loadCoachAlarm())}
           onNavigateTab={(t) => go(t)}

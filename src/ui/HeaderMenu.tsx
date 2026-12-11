@@ -11,6 +11,7 @@ export interface HeaderMenuProps {
   enableAICoach?: boolean;
   onOpenTour: () => void;
   onOpenInstall: () => void;
+  onOpenSos?: () => void;
   isNight: boolean;
   onToggleTheme: () => void;
   showToast: (msg: string) => void;
@@ -25,6 +26,7 @@ export default function HeaderMenu({
   enableAICoach = true,
   onOpenTour,
   onOpenInstall,
+  onOpenSos,
   isNight,
   onToggleTheme,
   showToast,
@@ -221,6 +223,44 @@ export default function HeaderMenu({
 
           {/* Menu Tools */}
           <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+            {/* Emergency SOS Beacon */}
+            {onOpenSos && (
+              <button
+                type="button"
+                className="ipac-dropdown-item"
+                onClick={() => {
+                  setIsOpen(false);
+                  onOpenSos();
+                }}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  width: "100%",
+                  padding: "8px 10px",
+                  borderRadius: "8px",
+                  background: "rgba(239, 68, 68, 0.12)",
+                  border: "1px solid rgba(239, 68, 68, 0.3)",
+                  color: "#f87171",
+                  cursor: "pointer",
+                  textAlign: "left",
+                  fontSize: "0.85rem",
+                  fontWeight: 700,
+                  marginBottom: "4px",
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <div>
+                  <div style={{ color: "#ef4444" }}>Emergency SOS Beacon</div>
+                  <div style={{ fontSize: "0.72rem", color: "#fca5a5", fontWeight: 400 }}>Instant WhatsApp/SMS location alert</div>
+                </div>
+              </button>
+            )}
+
             {/* AI Coach */}
             {enableAICoach && (
               <button

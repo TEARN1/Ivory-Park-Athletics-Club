@@ -103,10 +103,12 @@ export function loadGeminiApiKey(): string {
 export function saveGeminiApiKey(key: string, adminProfile?: AthleteProfile | null): void {
   try {
     const clean = key.trim().replace(/^["']|["']$/g, "");
-    if (clean.startsWith("http://") || clean.startsWith("https://")) {
+    if (!clean) {
+      saveClubAiConfig({ apiKey: "", apiUrl: "" }, adminProfile);
+    } else if (/^https?:\/\//i.test(clean)) {
       saveClubAiConfig({ apiUrl: clean, apiKey: "" }, adminProfile);
     } else {
-      saveClubAiConfig({ apiKey: clean }, adminProfile);
+      saveClubAiConfig({ apiKey: clean, apiUrl: "" }, adminProfile);
     }
     if (typeof localStorage !== "undefined") {
       if (clean) {
@@ -116,6 +118,24 @@ export function saveGeminiApiKey(key: string, adminProfile?: AthleteProfile | nu
       }
     }
   } catch {}
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 12000): Promise<Response> {
+  if (typeof AbortController === "undefined") {
+    return fetch(url, init);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new Error("Request timed out after 12s");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface KeyValidationResult {
@@ -137,7 +157,7 @@ export async function validateGeminiApiKey(apiKeyOrUrl: string): Promise<KeyVali
   // If input is a URL (starts with http:// or https://)
   if (/^https?:\/\//i.test(clean)) {
     try {
-      const res = await fetch(clean, {
+      const res = await fetchWithTimeout(clean, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -155,7 +175,7 @@ export async function validateGeminiApiKey(apiKeyOrUrl: string): Promise<KeyVali
       }
 
       if (res.status === 405) {
-        const getRes = await fetch(clean).catch(() => null);
+        const getRes = await fetchWithTimeout(clean).catch(() => null);
         if (getRes && getRes.ok) {
           return { valid: true, model: "Custom AI Link / Gateway" };
         }
@@ -171,8 +191,9 @@ export async function validateGeminiApiKey(apiKeyOrUrl: string): Promise<KeyVali
 
   const modelsToTry = [
     "gemini-2.0-flash",
-    "gemini-1.5-flash",
     "gemini-2.5-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-1.5-flash",
   ];
 
   let lastError = "Unable to connect to Google Gemini API.";
@@ -180,7 +201,7 @@ export async function validateGeminiApiKey(apiKeyOrUrl: string): Promise<KeyVali
   for (const model of modelsToTry) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(clean)}`;
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1308,17 +1329,40 @@ export async function processCoachQuery(
 
   // 1. Attempt live Cloud AI call using Club Key or Custom Endpoint Link
   const clubConfig = loadClubAiConfig();
-  const rawKey = (context.apiKey || clubConfig.apiKey || loadGeminiApiKey()).trim().replace(/^["']|["']$/g, "");
-  const rawUrl = (clubConfig.apiUrl || "").trim();
-  const isCustomLink = rawKey.startsWith("http://") || rawKey.startsWith("https://") || Boolean(rawUrl);
-  const effectiveApiKey = isCustomLink && !rawUrl && (rawKey.startsWith("http://") || rawKey.startsWith("https://")) ? "" : rawKey;
-  const effectiveEndpointUrl = rawUrl || (rawKey.startsWith("http://") || rawKey.startsWith("https://") ? rawKey : "");
+  const ctxKey = (context.apiKey || "").trim().replace(/^["']|["']$/g, "");
+  let effectiveEndpointUrl = "";
+  let effectiveApiKey = "";
+
+  if (ctxKey) {
+    if (/^https?:\/\//i.test(ctxKey)) {
+      effectiveEndpointUrl = ctxKey;
+    } else {
+      effectiveApiKey = ctxKey;
+    }
+  } else {
+    const cfgUrl = (clubConfig.apiUrl || "").trim().replace(/^["']|["']$/g, "");
+    const cfgKey = (clubConfig.apiKey || "").trim().replace(/^["']|["']$/g, "");
+    const storedFallback = loadGeminiApiKey().trim().replace(/^["']|["']$/g, "");
+
+    if (/^https?:\/\//i.test(cfgUrl)) {
+      effectiveEndpointUrl = cfgUrl;
+      effectiveApiKey = cfgKey && !/^https?:\/\//i.test(cfgKey) ? cfgKey : "";
+    } else if (/^https?:\/\//i.test(cfgKey)) {
+      effectiveEndpointUrl = cfgKey;
+    } else if (cfgKey) {
+      effectiveApiKey = cfgKey;
+    } else if (/^https?:\/\//i.test(storedFallback)) {
+      effectiveEndpointUrl = storedFallback;
+    } else {
+      effectiveApiKey = storedFallback;
+    }
+  }
 
   if (effectiveApiKey || effectiveEndpointUrl) {
     try {
       const activeUserDesc = currentAthlete
         ? `Speaking with: ${currentAthlete.name} (Bib ${currentAthlete.bib || "-"}, ${currentAthlete.ageGroup}, ${currentAthlete.section}${currentAthlete.titleNote ? ", " + currentAthlete.titleNote : ""})`
-        : `Speaking with: Coach / Club Administrator`;
+        : `Speaking with: Guest Athlete / Club Visitor`;
 
       const matchedMember = currentAthlete
         ? effectiveMembers.find(
@@ -1365,14 +1409,15 @@ Guidelines:
       let candidateText: string | null = null;
       let usedModel: string = "";
 
-      // Path A: Custom API Link / Proxy Endpoint
+      // Path A: Custom API Link / Proxy Endpoint (exclusive when configured)
       if (effectiveEndpointUrl) {
         try {
-          const targetUrl = effectiveApiKey && !effectiveEndpointUrl.includes("key=")
-            ? effectiveEndpointUrl + (effectiveEndpointUrl.includes("?") ? "&" : "?") + `key=${encodeURIComponent(effectiveApiKey)}`
-            : effectiveEndpointUrl;
+          const targetUrl =
+            effectiveApiKey && !/^https?:\/\//i.test(effectiveApiKey) && !effectiveEndpointUrl.includes("key=")
+              ? effectiveEndpointUrl + (effectiveEndpointUrl.includes("?") ? "&" : "?") + `key=${encodeURIComponent(effectiveApiKey)}`
+              : effectiveEndpointUrl;
 
-          const res = await fetch(targetUrl, {
+          const res = await fetchWithTimeout(targetUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1380,6 +1425,7 @@ Guidelines:
                 parts: [{ text: `${systemPrompt}\n\nSchedule Context: ${JSON.stringify(context.schedule)}` }],
               },
               contents: sanitizedContents,
+              query,
             }),
           });
 
@@ -1387,12 +1433,18 @@ Guidelines:
             const data = await res.json();
             const textResponse =
               data.candidates?.[0]?.content?.parts?.[0]?.text ||
+              data.choices?.[0]?.message?.content ||
               data.text ||
               data.response ||
+              data.reply ||
+              data.answer ||
+              data.message ||
               (typeof data === "string" ? data : "");
             if (textResponse && textResponse.trim()) {
               candidateText = textResponse.trim();
               usedModel = "Custom AI Gateway";
+            } else {
+              cloudErrorNotice = "Custom AI Link returned an empty response payload.";
             }
           } else {
             const errJson = await res.json().catch(() => null);
@@ -1403,19 +1455,19 @@ Guidelines:
         }
       }
 
-      // Path B: Standard Google AI Studio Flash Models
-      if (!candidateText && effectiveApiKey) {
+      // Path B: Standard Google AI Studio Flash Models (only when no custom endpoint URL is active)
+      if (!candidateText && effectiveApiKey && !effectiveEndpointUrl) {
         const modelsToTry = [
           "gemini-2.0-flash",
-          "gemini-1.5-flash",
           "gemini-2.5-flash",
-          "gemini-1.5-pro",
+          "gemini-2.0-flash-lite",
+          "gemini-1.5-flash",
         ];
 
         for (const model of modelsToTry) {
           try {
             const modelUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(effectiveApiKey)}`;
-            const res = await fetch(modelUrl, {
+            const res = await fetchWithTimeout(modelUrl, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -1604,6 +1656,32 @@ function processLocalCoachQuery(
       id: timeId,
       role: "coach",
       text: `Sanibonani ${a.name}! Reviewing your private athlete file (Bib ${a.bib || "-"} • ${a.section}):\n\n- Division: ${a.ageGroup}\n- Personal Bests: ${pbDetails || "Consistent training"}\n- Current Footwear: ${shoeDetails}\n\nYour training sessions and private coach chats are saved to your profile and synced with The Resident & The Gruvs unified club database. Keep your stride smooth on our Highveld roads!`,
+      timestamp,
+    };
+  }
+
+  // 0-Guest. Personal Profile Queries when not signed in
+  if (
+    !context.athlete &&
+    !(q.includes("scan") || q.includes("tread") || q.includes("wear") || q.includes("inspect")) &&
+    (q.includes("my personal best") ||
+      q.includes("my pb") ||
+      q.includes("my shoe") ||
+      q.includes("my footwear") ||
+      q.includes("my gear") ||
+      q.includes("my training") ||
+      q.includes("my profile") ||
+      q.includes("my pace") ||
+      q.includes("my time") ||
+      q.includes("my result") ||
+      q.includes("my stat") ||
+      q.includes("how am i doing") ||
+      q.includes("who am i"))
+  ) {
+    return {
+      id: timeId,
+      role: "coach",
+      text: "You are currently chatting in Guest Mode, so your personal profile file is not linked yet. Tap 'Sign In' in the top Profile pill or header above to unlock your personal bests, shoe mileage tracker, and private chat history — or share your recent 5km time right here and I can predict your race paces immediately!",
       timestamp,
     };
   }
@@ -2711,6 +2789,80 @@ function processLocalCoachQuery(
     };
   }
 
+  const turnIdx = (context.chatHistory || []).filter((m) => m.role === "user").length;
+
+  // Warmup, cooldown & stretching
+  if (
+    q.includes("warmup") ||
+    q.includes("warm up") ||
+    q.includes("warm-up") ||
+    q.includes("cooldown") ||
+    q.includes("cool down") ||
+    q.includes("stretch")
+  ) {
+    return {
+      id: timeId,
+      role: "coach",
+      text: "Ivory Park Pre-Run & Recovery Protocol:\n- Warmup (10 min): 5 minutes easy jog around Freedom Drive, followed by dynamic leg swings, walking lunges, high knees, and A-skips before picking up pace.\n- Cooldown (8 min): Easy 400m jog-to-walk deceleration, calf stretches on a curb, and 500ml water with electrolytes.",
+      timestamp,
+    };
+  }
+
+  // Highveld altitude, breathing & stitch
+  if (
+    q.includes("altitude") ||
+    q.includes("thin air") ||
+    q.includes("breathing") ||
+    q.includes("breath") ||
+    q.includes("oxygen") ||
+    q.includes("stitch")
+  ) {
+    return {
+      id: timeId,
+      role: "coach",
+      text: "Training on the Highveld (1,520m elevation) means slightly lower oxygen density. Keep your opening 2 km conservative (+10 to 15s/km slower than sea-level effort), practice deep belly 3:2 rhythmic breathing (inhale 3 steps, exhale 2 steps), and drop your shoulders when cresting Rabie Ridge.",
+      timestamp,
+    };
+  }
+
+  // Hills & Rabie Ridge gradient advice
+  if (q.includes("hill") || q.includes("uphill") || q.includes("downhill") || q.includes("incline")) {
+    return {
+      id: timeId,
+      role: "coach",
+      text: "Highveld Hill Technique (Rabie Ridge & Swazi Inn): Shorten your stride on uphills, keep cadence quick (~180 spm), lean slightly from the ankles rather than the waist, and drive elbows backward. On downhills, avoid over-striding on the heel — land softly beneath your center of mass to protect knees and shins.",
+      timestamp,
+    };
+  }
+
+  // Beginner / first 5km guidance
+  if (q.includes("beginner") || q.includes("start running") || q.includes("first 5k") || q.includes("couch")) {
+    return {
+      id: timeId,
+      role: "coach",
+      text: "Welcome to Ivory Park Athletics Club! For your first 5km build, start with run-walk intervals 3 days a week: alternate 3 minutes easy jog with 2 minutes brisk walk for 30 minutes at Freedom Drive Hub. After 3 weeks, stretch to 5km continuous at a comfortable conversational pace.",
+      timestamp,
+    };
+  }
+
+  // Gratitude & farewell
+  if (
+    q.includes("thank you") ||
+    q.includes("thanks") ||
+    q.includes("siyabonga") ||
+    q.includes("enkosi") ||
+    q.includes("shot coach") ||
+    q === "bye" ||
+    q === "cheers"
+  ) {
+    return {
+      id: timeId,
+      role: "coach",
+      text: "Siyabonga, runner! Hydrate well, take care of those legs, and we will see you sharp on the start line at Freedom Drive.",
+      timestamp,
+    };
+  }
+
   // G. Casual Chat / "I wanna talk" / "Hey Coach" / Normal Human Dialogue / African & Highveld Greetings
   if (
     q === "i wanna talk" ||
@@ -2726,30 +2878,59 @@ function processLocalCoachQuery(
     q.includes("dumela") ||
     q.includes("molweni") ||
     q.includes("how are you") ||
+    q.includes("good morning") ||
+    q.includes("good afternoon") ||
+    q.includes("good evening") ||
+    q.includes("what's up") ||
+    q.includes("whats up") ||
     q === "hi" ||
     q === "hello" ||
+    q === "hey" ||
+    q === "sharp" ||
+    q === "yebo" ||
     q === "coach"
   ) {
     if (context.athlete) {
+      const firstName = context.athlete.name.split(" ")[0];
       const isAsemahle = context.athlete.name.toLowerCase().includes("asemahle");
       const isCoach = context.athlete.name.toLowerCase().includes("siyavuya");
-      let greeting = `Sanibonani ${context.athlete.name}!`;
-      if (isAsemahle) {
-        greeting = `Sanibonani Asemahle! Good to have our Team IT Lead on the line.`;
-      } else if (isCoach) {
-        greeting = `Sanibonani Coach Siyavuya! The Original Coach of Ivory Park AC.`;
+      const profileTag = `Bib ${context.athlete.bib || "-"} • ${context.athlete.section}`;
+
+      if (isAsemahle && turnIdx === 0) {
+        return {
+          id: timeId,
+          role: "coach",
+          text: `Sanibonani Asemahle! Good to have our Team IT Lead on the line. I am right here with you on your private coaching channel. What is on your mind? We can chat about how your body is holding up, review your personal targets (${profileTag}), analyze your pacing, or plan out our weekend miles. How are your legs feeling after the last run?`,
+          timestamp,
+        };
       }
+
+      const personalVariants = [
+        `${isCoach ? "Sanibonani Coach Siyavuya! The Original Coach of Ivory Park AC." : `Sanibonani ${context.athlete.name}!`} Good to connect on your private coaching channel (${profileTag}). How are your legs feeling after your recent kilometres on the road?`,
+        `Sharp ${firstName}! The Highveld track is clear and I am listening. Do you want to check your personal best targets (${profileTag}), test a pacing card, or talk through your next workout?`,
+        `Yebo ${firstName}, always ready for you! How did your breathing and energy hold up this week? Ask me for race predictions, recovery tips, or squad results anytime.`,
+        `Dumela ${firstName}! Keeping you locked in for our next session from ${context.athlete.section || "Freedom Drive Hub"}. What are we sharpening today — speed, endurance, or recovery?`,
+      ];
+
       return {
         id: timeId,
         role: "coach",
-        text: `${greeting} I am right here with you on your private coaching channel. What is on your mind? We can chat about how your body is holding up, review your personal targets (Bib ${context.athlete.bib || "-"} • ${context.athlete.section}), analyze your pacing, or plan out our weekend miles. How are your legs feeling after the last run?`,
+        text: personalVariants[turnIdx % personalVariants.length],
         timestamp,
       };
     }
+
+    const guestVariants = [
+      "Sawubona runner! Head Coach here on the Freedom Drive line. What is on your mind? We can talk about how your legs are feeling today, predict race times, or review recent Freedom Drive splits.",
+      "Hello and welcome to Ivory Park AC! I am right here. We can talk pacing, predict your 10km/Soweto times, inspect squad results, or plan a 5km warmup.",
+      "Sharp, good to hear from you! What is on your mind for today's training — speed intervals, Highveld hill pacing, or weekend long-run recovery?",
+      "Sanibonani! Our squad is putting in disciplined miles across Ivory Park. Tell me how your last run felt or tap any quick coaching tool above to jump straight in.",
+    ];
+
     return {
       id: timeId,
       role: "coach",
-      text: `I am right here with you! What is on your mind? We can chat about how your body is holding up, review the squad's recent times on Freedom Drive, analyze your pacing, or plan out our weekend miles. How are your legs feeling after the last run?`,
+      text: guestVariants[turnIdx % guestVariants.length],
       timestamp,
     };
   }
@@ -2779,18 +2960,30 @@ function processLocalCoachQuery(
     let nameTitle = context.athlete.name;
     if (isAsemahle) nameTitle = "Asemahle (Team IT Lead)";
     else if (isCoach) nameTitle = "Coach Siyavuya (The Original Coach)";
+    const profileTag = `Bib ${context.athlete.bib || "-"} • ${context.athlete.section}`;
+    const athleteFallbacks = [
+      `I hear you, ${nameTitle}! Your private athlete stats and coach channel are active (${profileTag}). We can analyze your pacing, look into recovery or shoe mileage, review upcoming squad sessions, or discuss training tips. What would you like to focus on?`,
+      `Loud and clear, ${nameTitle} (${profileTag}). If you want a structured breakdown, try asking about your personal bests, race time predictions, heart rate zones, or the Saturday long-run schedule.`,
+      `Right with you, ${nameTitle}. Keeping your Highveld build disciplined — ask me about warmup drills, Rabie Ridge hills, hydration, or any runner's recent results.`,
+    ];
     return {
       id: timeId,
       role: "coach",
-      text: `I hear you, ${nameTitle}! Your private athlete stats and coach channel are active (Bib ${context.athlete.bib || "-"} • ${context.athlete.section}). We can analyze your pacing, look into recovery or shoe mileage, review upcoming squad sessions, or discuss training tips. What would you like to focus on?`,
+      text: athleteFallbacks[turnIdx % athleteFallbacks.length],
       timestamp,
     };
   }
 
+  const coachFallbacks = [
+    `I am listening, Coach. Our squad of ${effectiveMembers.length} runners is training hard on the Highveld. We can discuss training paces, analyze athlete results, look at who dropped pace on the hills, or check on shoe mileage and recovery. How can I help you right now?`,
+    `Ready on the sideline! We currently track ${effectiveMembers.length} active squad profiles. Try asking who won the 5km championship, who faded on Rabie Ridge, or generate a 15km GPX route.`,
+    `Copy that. Whether you want pace predictions, a sub-40 split card, or morning wake-up alarm scheduling for our ${effectiveMembers.length} athletes, let me know what the team needs next.`,
+  ];
+
   return {
     id: timeId,
     role: "coach",
-    text: `I am listening, Coach. Our squad of ${effectiveMembers.length} runners is training hard on the Highveld. We can discuss training paces, analyze athlete results, look at who dropped pace on the hills, or check on shoe mileage and recovery. How can I help you right now?`,
+    text: coachFallbacks[turnIdx % coachFallbacks.length],
     timestamp,
   };
 }

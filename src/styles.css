@@ -331,6 +331,17 @@ h2 {
     min-height: 34px !important;
     height: 34px !important;
   }
+  .ipac-themebtn.ipac-profile-head-btn,
+  .ipac-themebtn.ipac-coach-head-btn,
+  .ipac-profile-head-btn,
+  .ipac-coach-head-btn {
+    width: auto !important;
+    max-width: 125px !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 8px !important;
+  }
   .ipac-themebtn svg {
     width: 16px !important;
     height: 16px !important;
@@ -359,6 +370,17 @@ h2 {
     width: 30px !important;
     min-height: 30px !important;
     height: 30px !important;
+  }
+  .ipac-themebtn.ipac-profile-head-btn,
+  .ipac-themebtn.ipac-coach-head-btn,
+  .ipac-profile-head-btn,
+  .ipac-coach-head-btn {
+    width: auto !important;
+    max-width: 85px !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 5px !important;
   }
   .ipac-themebtn svg {
     width: 14px !important;
@@ -394,14 +416,14 @@ h2 {
 .ipac-main {
   max-width: min(100%, 780px);
   margin: 0 auto;
-  padding: 18px var(--gutter-r) 130px var(--gutter);
+  padding: 18px var(--gutter-r) calc(160px + env(safe-area-inset-bottom, 0px)) var(--gutter);
   display: grid;
   gap: 16px;
   align-content: start;
 }
 @media (max-width: 500px) {
   .ipac-main {
-    padding: 12px var(--gutter-r) 120px var(--gutter);
+    padding: 12px var(--gutter-r) calc(160px + env(safe-area-inset-bottom, 0px)) var(--gutter);
     gap: 12px;
   }
 }
@@ -1181,6 +1203,21 @@ input[type=checkbox] {
   color: #fff;
   display: grid;
   place-items: center;
+}
+.ipac-themebtn.ipac-profile-head-btn,
+.ipac-themebtn.ipac-coach-head-btn {
+  width: auto;
+  min-height: 38px;
+  height: 38px;
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  padding: 0 10px;
 }
 .ipac-status {
   display: flex;

@@ -15,6 +15,7 @@ import {
 } from "../lib/schedule";
 import { DEFAULT_VEHICLES } from "../lib/transport";
 import { authenticateWithBiometrics } from "../lib/biometrics";
+import { getCurrentAthlete } from "../lib/auth";
 import { say } from "../lib/sound";
 
 /** Runner landing: pick the run that is open today, track weekly mileage, view schedule, and request transport. */
@@ -33,9 +34,16 @@ export default function Today({ cfg, deepLink }: { cfg: Config; deepLink: { code
 
 function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; server: string } | null }) {
   const server = deepLink?.server ?? cfg.serverUrl;
+  const currentAthlete = getCurrentAthlete();
   const [joined, setJoined] = useState<Joined | null>(null), [me, setMe] = useState<{ bib: string | null; open: boolean } | null>(null);
   const [programs, setPrograms] = useState<Program[] | null>(null), [name, setName] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState("");
-  useEffect(() => { loadJoined().then((j) => setJoined(j && j.date === localDate() ? j : null)); kvGet<string>("myName").then((n) => n && setName(n)); }, []);
+  useEffect(() => {
+    loadJoined().then((j) => setJoined(j && j.date === localDate() ? j : null));
+    kvGet<string>("myName").then((n) => {
+      if (n) setName(n);
+      else if (currentAthlete?.name) setName(currentAthlete.name);
+    });
+  }, [currentAthlete]);
 
   const refresh = useCallback(async () => {
     if (!server) return; setErr("");
@@ -101,6 +109,12 @@ function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; se
         </span>
       </div>
 
+      {currentAthlete && (
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "10px", fontSize: "0.82rem", color: "var(--color-ok)", background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.25)", padding: "4px 10px", borderRadius: "8px" }}>
+          <span>Signed in as <b>{currentAthlete.name}</b> (Bib {currentAthlete.bib} • {currentAthlete.section})</span>
+        </div>
+      )}
+
       <div style={{ display: "flex", gap: "8px", marginBottom: "12px", flexWrap: "wrap" }}>
         <button
           type="button"
@@ -109,8 +123,16 @@ function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; se
           style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", padding: "8px 14px" }}
           title="1-Touch Biometric Athlete Identification"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3" />
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+            <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+            <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+            <path d="M2 12a10 10 0 0 1 18-6" />
+            <path d="M2 16h.01" />
+            <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+            <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+            <path d="M5.8 10a8 8 0 0 1 12.2 0" />
+            <path d="M7 15a4 4 0 0 0 7 0" />
           </svg>
           <span>Biometric 1-Touch Check-In</span>
         </button>
@@ -213,7 +235,7 @@ function PickMeUpQuickCard() {
     <section className="ipac-card" style={{ borderLeft: "4px solid var(--p-navy)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
         <h3 style={{ margin: 0, fontSize: "1.05rem" }}>Race Day Pickup &amp; Transport</h3>
-        <span className="ipac-chip" style={{ fontSize: "0.75rem", padding: "2px 8px" }}>Saturday &amp; Sunday</span>
+        <span style={{ fontSize: "0.75rem", padding: "3px 10px", borderRadius: "99px", background: "rgba(56, 189, 248, 0.12)", border: "1px solid rgba(56, 189, 248, 0.3)", color: "var(--color-navy)", fontWeight: 700 }}>Saturday &amp; Sunday</span>
       </div>
       <p className="ipac-hint" style={{ marginTop: "6px" }}>
         Tap before sleeping or on wake-up to transmit your exact GPS gate coordinates to the transport driver.

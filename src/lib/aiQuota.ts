@@ -1,5 +1,10 @@
 import { type AthleteProfile, listClubProfiles } from "./auth";
-import { getSupabaseClient } from "./supabase";
+import { getSupabaseClient, IPAC_TABLES } from "./supabase";
+
+export interface ClubServerOptions {
+  serverUrl?: string;
+  coachToken?: string;
+}
 
 export interface ProfileAiShare {
   profileId: string;
@@ -42,6 +47,26 @@ export function isProfileAdmin(profile: AthleteProfile | null): boolean {
   return false;
 }
 
+/** Persist club AI config to localStorage without triggering a cloud write */
+export function persistClubAiConfigLocally(config: ClubAiConfig): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY_CLUB_AI_CONFIG, JSON.stringify(config));
+    if (config.apiKey) {
+      localStorage.setItem("ipac_gemini_api_key", config.apiKey);
+    } else if (config.apiUrl) {
+      localStorage.setItem("ipac_gemini_api_key", config.apiUrl);
+    } else {
+      localStorage.removeItem("ipac_gemini_api_key");
+    }
+    if (config.apiUrl) {
+      localStorage.setItem("ipac_gemini_api_url", config.apiUrl);
+    } else {
+      localStorage.removeItem("ipac_gemini_api_url");
+    }
+  } catch {}
+}
+
 /** Load global club AI configuration */
 export function loadClubAiConfig(): ClubAiConfig {
   const fallbackKey = typeof localStorage !== "undefined" ? localStorage.getItem("ipac_gemini_api_key") || "" : "";
@@ -56,8 +81,8 @@ export function loadClubAiConfig(): ClubAiConfig {
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        apiKey: parsed.apiKey || fallbackKey,
-        apiUrl: parsed.apiUrl || fallbackUrl,
+        apiKey: parsed.apiKey !== undefined ? parsed.apiKey : fallbackKey,
+        apiUrl: parsed.apiUrl !== undefined ? parsed.apiUrl : fallbackUrl,
         defaultDailyLimit: typeof parsed.defaultDailyLimit === "number" ? parsed.defaultDailyLimit : DEFAULT_DAILY_SHARE_LIMIT,
         updatedAt: parsed.updatedAt || 0,
         updatedBy: parsed.updatedBy,
@@ -65,69 +90,133 @@ export function loadClubAiConfig(): ClubAiConfig {
     }
   } catch {}
 
-  return { apiKey: fallbackKey, apiUrl: fallbackUrl, defaultDailyLimit: DEFAULT_DAILY_SHARE_LIMIT, updatedAt: 0 };
+  const isFallbackUrl = /^https?:\/\//i.test(fallbackKey);
+  return {
+    apiKey: isFallbackUrl ? "" : fallbackKey,
+    apiUrl: fallbackUrl || (isFallbackUrl ? fallbackKey : ""),
+    defaultDailyLimit: DEFAULT_DAILY_SHARE_LIMIT,
+    updatedAt: 0,
+  };
 }
 
 /** Save global club AI configuration (caters for everyone in the club) */
-export function saveClubAiConfig(config: Partial<ClubAiConfig>, adminProfile?: AthleteProfile | null): ClubAiConfig {
+export function saveClubAiConfig(
+  config: Partial<ClubAiConfig>,
+  adminProfile?: AthleteProfile | null,
+  serverOpts?: ClubServerOptions
+): ClubAiConfig {
   const current = loadClubAiConfig();
   const updated: ClubAiConfig = {
     apiKey: config.apiKey !== undefined ? config.apiKey.trim().replace(/^["']|["']$/g, "") : current.apiKey,
-    apiUrl: config.apiUrl !== undefined ? config.apiUrl.trim() : current.apiUrl,
+    apiUrl: config.apiUrl !== undefined ? config.apiUrl.trim().replace(/^["']|["']$/g, "") : current.apiUrl,
     defaultDailyLimit: typeof config.defaultDailyLimit === "number" ? config.defaultDailyLimit : current.defaultDailyLimit,
     updatedAt: Date.now(),
     updatedBy: adminProfile ? `${adminProfile.name} (Bib ${adminProfile.bib})` : current.updatedBy || "Club Admin",
   };
 
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(STORAGE_KEY_CLUB_AI_CONFIG, JSON.stringify(updated));
-      localStorage.setItem("ipac_gemini_api_key", updated.apiKey);
-      if (updated.apiUrl) {
-        localStorage.setItem("ipac_gemini_api_url", updated.apiUrl);
-      } else {
-        localStorage.removeItem("ipac_gemini_api_url");
-      }
-    } catch {}
-  }
+  persistClubAiConfigLocally(updated);
 
-  // Sync to Supabase in background so all other athletes get it automatically
-  syncClubAiConfigToCloud(updated).catch(() => {});
+  // Sync to club server and Supabase in background so all other athletes get it automatically
+  syncClubAiConfigToCloud(updated, serverOpts).catch(() => {});
 
   return updated;
 }
 
-/** Sync Club AI config to Supabase so it caters for all squad members */
-export async function syncClubAiConfigToCloud(config: ClubAiConfig): Promise<{ ok: boolean; message?: string }> {
-  const client = getSupabaseClient();
-  if (!client) {
-    return { ok: false, message: "Offline: Supabase not connected." };
-  }
+/** Sync Club AI config to club server and/or Supabase so it caters for all squad members */
+export async function syncClubAiConfigToCloud(
+  config: ClubAiConfig,
+  serverOpts?: ClubServerOptions
+): Promise<{ ok: boolean; message?: string }> {
+  const successes: string[] = [];
+  const errors: string[] = [];
 
-  try {
-    const { error } = await client.from("ipac_club_settings").upsert({
-      key: "club_ai_config",
-      value: JSON.stringify(config),
-      updated_at: new Date().toISOString(),
-    });
-
-    if (error) {
-      return { ok: false, message: error.message };
+  if (serverOpts?.serverUrl && serverOpts?.coachToken) {
+    try {
+      const endpoint = serverOpts.serverUrl.replace(/\/$/, "") + "/club/ai-config";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${serverOpts.coachToken}`,
+        },
+        body: JSON.stringify({
+          apiKey: config.apiKey || "",
+          apiUrl: config.apiUrl || "",
+          defaultDailyLimit: config.defaultDailyLimit,
+          updatedBy: config.updatedBy || "Club Admin",
+        }),
+      });
+      if (res.ok) {
+        successes.push("Club Server");
+      } else {
+        errors.push(`Club Server HTTP ${res.status}`);
+      }
+    } catch (err: any) {
+      errors.push(err?.message || "Club Server unreachable");
     }
-    return { ok: true };
-  } catch (err: any) {
-    return { ok: false, message: err?.message || "Sync failed" };
   }
+
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      const { error } = await client.from(IPAC_TABLES.CLUB_SETTINGS).upsert({
+        key: "club_ai_config",
+        value: JSON.stringify(config),
+        updated_at: new Date().toISOString(),
+      });
+
+      if (!error) {
+        successes.push("Supabase");
+      } else {
+        errors.push(error.message);
+      }
+    } catch (err: any) {
+      errors.push(err?.message || "Supabase sync failed");
+    }
+  }
+
+  if (successes.length > 0) {
+    return { ok: true, message: `Synced to ${successes.join(" & ")}.` };
+  }
+
+  return {
+    ok: false,
+    message:
+      errors.length > 0
+        ? `Cloud sync note: ${errors.join("; ")}. Saved locally on this device.`
+        : "Saved locally. Use 'Copy Club AI Setup Link' to share with athletes' phones, or configure Club Server / Supabase.",
+  };
 }
 
-/** Pull Club AI config from Supabase to cater for this device */
-export async function fetchClubAiConfigFromCloud(): Promise<ClubAiConfig | null> {
+/** Pull Club AI config from club server or Supabase to cater for this device */
+export async function fetchClubAiConfigFromCloud(serverUrl?: string): Promise<ClubAiConfig | null> {
+  if (serverUrl) {
+    try {
+      const endpoint = serverUrl.replace(/\/$/, "") + "/club/ai-config";
+      const res = await fetch(endpoint);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && (data.apiKey || data.apiUrl)) {
+          const remote: ClubAiConfig = {
+            apiKey: typeof data.apiKey === "string" ? data.apiKey : "",
+            apiUrl: typeof data.apiUrl === "string" ? data.apiUrl : "",
+            defaultDailyLimit: typeof data.defaultDailyLimit === "number" ? data.defaultDailyLimit : DEFAULT_DAILY_SHARE_LIMIT,
+            updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : Date.now(),
+            updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : "Club Admin",
+          };
+          persistClubAiConfigLocally(remote);
+          return remote;
+        }
+      }
+    } catch {}
+  }
+
   const client = getSupabaseClient();
   if (!client) return null;
 
   try {
     const { data, error } = await client
-      .from("ipac_club_settings")
+      .from(IPAC_TABLES.CLUB_SETTINGS)
       .select("value")
       .eq("key", "club_ai_config")
       .maybeSingle();
@@ -135,11 +224,77 @@ export async function fetchClubAiConfigFromCloud(): Promise<ClubAiConfig | null>
     if (error || !data?.value) return null;
     const parsed = JSON.parse(data.value);
     if (parsed && (parsed.apiKey || parsed.apiUrl)) {
-      saveClubAiConfig(parsed);
-      return parsed;
+      const remote: ClubAiConfig = {
+        apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
+        apiUrl: typeof parsed.apiUrl === "string" ? parsed.apiUrl : "",
+        defaultDailyLimit: typeof parsed.defaultDailyLimit === "number" ? parsed.defaultDailyLimit : DEFAULT_DAILY_SHARE_LIMIT,
+        updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now(),
+        updatedBy: typeof parsed.updatedBy === "string" ? parsed.updatedBy : "Club Admin",
+      };
+      persistClubAiConfigLocally(remote);
+      return remote;
     }
   } catch {}
   return null;
+}
+
+function encodeBase64Utf8(str: string): string {
+  if (typeof TextEncoder !== "undefined" && typeof btoa === "function") {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  return Buffer.from(str, "utf8").toString("base64");
+}
+
+function decodeBase64Utf8(b64: string): string {
+  if (typeof TextDecoder !== "undefined" && typeof atob === "function") {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  return Buffer.from(b64, "base64").toString("utf8");
+}
+
+/** Build a 1-tap shareable URL that distributes Club AI config to athlete phones */
+export function buildClubAiShareLink(baseUrl: string, config?: ClubAiConfig): string {
+  const cfg = config || loadClubAiConfig();
+  const payload = JSON.stringify({
+    k: cfg.apiKey || "",
+    u: cfg.apiUrl || "",
+    l: cfg.defaultDailyLimit || DEFAULT_DAILY_SHARE_LIMIT,
+    b: cfg.updatedBy || "Club Admin",
+  });
+  const encoded = encodeURIComponent(encodeBase64Utf8(payload));
+  const cleanBase = baseUrl.split("#")[0];
+  return `${cleanBase}#ai=${encoded}`;
+}
+
+/** Import shared Club AI configuration from URL hash (#ai=...) */
+export function importClubAiFromHash(hash: string): ClubAiConfig | null {
+  if (!hash) return null;
+  const match = hash.match(/(?:^|[#&])ai=([^&]+)/);
+  if (!match) return null;
+  try {
+    const decoded = decodeBase64Utf8(decodeURIComponent(match[1]));
+    const parsed = JSON.parse(decoded);
+    const apiKey = typeof parsed.k === "string" ? parsed.k.trim() : "";
+    const apiUrl = typeof parsed.u === "string" ? parsed.u.trim() : "";
+    if (!apiKey && !apiUrl) return null;
+    const cfg: ClubAiConfig = {
+      apiKey,
+      apiUrl,
+      defaultDailyLimit: typeof parsed.l === "number" ? parsed.l : DEFAULT_DAILY_SHARE_LIMIT,
+      updatedAt: Date.now(),
+      updatedBy: typeof parsed.b === "string" ? parsed.b : "Club Admin",
+    };
+    persistClubAiConfigLocally(cfg);
+    return cfg;
+  } catch {
+    return null;
+  }
 }
 
 /** Get current athlete's share status for today */

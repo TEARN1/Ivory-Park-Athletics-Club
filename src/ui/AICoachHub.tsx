@@ -19,6 +19,7 @@ import {
   isProfileAdmin,
   syncClubAiConfigToCloud,
   fetchClubAiConfigFromCloud,
+  buildClubAiShareLink,
   type ProfileAiShare,
   type ClubAiConfig,
 } from "../lib/aiQuota";
@@ -41,6 +42,8 @@ interface AICoachHubProps {
   history: Session[];
   roleMode: "coach" | "athlete";
   currentAthlete?: AthleteProfile | null;
+  serverUrl?: string;
+  coachToken?: string;
   onOpenProfileModal?: () => void;
   onTriggerAlarmPreview?: () => void;
   onNavigateTab?: (tab: "today" | "session" | "runners" | "map" | "dispatch" | "club") => void;
@@ -779,6 +782,8 @@ export default function AICoachHub({
   history,
   roleMode,
   currentAthlete,
+  serverUrl,
+  coachToken,
   onOpenProfileModal,
   onTriggerAlarmPreview,
   onNavigateTab,
@@ -793,6 +798,7 @@ export default function AICoachHub({
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   const isAdmin = isProfileAdmin(currentAthlete || null);
+  const serverOpts = { serverUrl, coachToken };
 
   const [apiKey, setApiKey] = useState(() => {
     const cfg = loadClubAiConfig();
@@ -823,18 +829,14 @@ export default function AICoachHub({
   const stopAlarmRef = useRef<(() => void) | null>(null);
   const metronomeTimerRef = useRef<any>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const loadedAthleteIdRef = useRef<string>(currentAthlete?.id || "guest");
 
   const [messages, setMessages] = useState<CoachMessage[]>(() =>
     loadAthleteChatHistory(currentAthlete || null)
   );
 
-  // Sync profile share and cloud config on load and profile change
   useEffect(() => {
-    setProfileShare(getProfileAiShare(currentAthlete || null));
-  }, [currentAthlete?.id]);
-
-  useEffect(() => {
-    fetchClubAiConfigFromCloud().then((remoteCfg) => {
+    fetchClubAiConfigFromCloud(serverUrl).then((remoteCfg) => {
       if (remoteCfg) {
         setClubAiConfig(remoteCfg);
         const val = remoteCfg.apiKey || remoteCfg.apiUrl || "";
@@ -849,7 +851,7 @@ export default function AICoachHub({
         setSquadRoster(getSquadAiShareRoster());
       }
     });
-  }, []);
+  }, [serverUrl]);
 
   const handleTestKey = async () => {
     let clean = apiKeyInput.trim().replace(/^["']|["']$/g, "");
@@ -866,9 +868,17 @@ export default function AICoachHub({
           valid: true,
           message: `Connected successfully (${res.model || "Gemini Flash"})!`,
         });
-        saveGeminiApiKey(clean, currentAthlete);
+        const isUrl = /^https?:\/\//i.test(clean);
+        const updatedCfg = saveClubAiConfig(
+          {
+            apiKey: isUrl ? "" : clean,
+            apiUrl: isUrl ? clean : "",
+            defaultDailyLimit: Number(dailyLimitInput) || 20,
+          },
+          currentAthlete,
+          serverOpts
+        );
         setApiKey(clean);
-        const updatedCfg = loadClubAiConfig();
         setClubAiConfig(updatedCfg);
         setProfileShare(getProfileAiShare(currentAthlete || null));
         setSquadRoster(getSquadAiShareRoster());
@@ -898,14 +908,19 @@ export default function AICoachHub({
     };
   }, []);
 
-  // Sync chat history if athlete profile changes
+  // Sync chat history and profile share when athlete profile changes (without overwriting across accounts)
   useEffect(() => {
+    const nextId = currentAthlete?.id || "guest";
+    loadedAthleteIdRef.current = nextId;
     setMessages(loadAthleteChatHistory(currentAthlete || null));
+    setProfileShare(getProfileAiShare(currentAthlete || null));
+    setSquadRoster(getSquadAiShareRoster());
   }, [currentAthlete?.id]);
 
-  // Persist messages whenever updated
+  // Persist messages strictly to the currently loaded athlete bucket
   useEffect(() => {
-    if (messages.length > 0) {
+    const activeId = currentAthlete?.id || "guest";
+    if (messages.length > 0 && loadedAthleteIdRef.current === activeId) {
       saveAthleteChatHistory(currentAthlete || null, messages);
     }
   }, [messages, currentAthlete?.id]);
@@ -1147,16 +1162,21 @@ export default function AICoachHub({
     if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
       trimmed = trimmed.slice(1, -1).trim();
     }
-    const isUrl = trimmed.startsWith("http://") || trimmed.startsWith("https://");
-    const updated = saveClubAiConfig({
-      apiKey: isUrl ? "" : trimmed,
-      apiUrl: isUrl ? trimmed : "",
-      defaultDailyLimit: Number(dailyLimitInput) || 20,
-    }, currentAthlete);
+    const isUrl = /^https?:\/\//i.test(trimmed);
+    const updated = saveClubAiConfig(
+      {
+        apiKey: trimmed && !isUrl ? trimmed : "",
+        apiUrl: trimmed && isUrl ? trimmed : "",
+        defaultDailyLimit: Number(dailyLimitInput) || 20,
+      },
+      currentAthlete,
+      serverOpts
+    );
 
     setClubAiConfig(updated);
     setApiKey(trimmed);
     setApiKeyInput(trimmed);
+    setLastCloudError(null);
     setProfileShare(getProfileAiShare(currentAthlete || null));
     setSquadRoster(getSquadAiShareRoster());
     setShowKeyDrawer(false);
@@ -1171,9 +1191,9 @@ export default function AICoachHub({
     setSyncingCloud(true);
     setSyncNotice(null);
     try {
-      const res = await syncClubAiConfigToCloud(clubAiConfig);
+      const res = await syncClubAiConfigToCloud(clubAiConfig, serverOpts);
       if (res.ok) {
-        setSyncNotice("Synced club AI configuration to cloud successfully.");
+        setSyncNotice(res.message || "Synced club AI configuration to cloud successfully.");
         showToast("Club AI config synced across all squad devices.");
       } else {
         setSyncNotice(res.message || "Cloud sync notice: running local cache.");
@@ -1185,6 +1205,42 @@ export default function AICoachHub({
     }
   };
 
+  const handleCopyShareLink = async () => {
+    const baseUrl =
+      typeof window !== "undefined"
+        ? window.location.origin + window.location.pathname
+        : "https://tearn1.github.io/Ivory-Park-Athletics-Club/";
+    const shareUrl = buildClubAiShareLink(baseUrl, clubAiConfig);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+      setSyncNotice("Club AI Setup Link copied! Paste it into WhatsApp so teammates activate it in 1 tap.");
+      showToast("Club AI Setup Link copied for squad!");
+    } catch {
+      setSyncNotice(`Share Link: ${shareUrl}`);
+    }
+  };
+
+  const isShareExhausted = !profileShare.unlimited && profileShare.remaining <= 0;
+  const isCustomGateway = Boolean(clubAiConfig.apiUrl) || /^https?:\/\//i.test(apiKey);
+  const statusDotColor = isShareExhausted
+    ? "#f59e0b"
+    : apiKey && lastCloudError
+    ? "#f59e0b"
+    : apiKey
+    ? "#10b981"
+    : "#38bdf8";
+  const statusBadgeText = isShareExhausted
+    ? "Highveld Local Engine (Daily Share Used)"
+    : apiKey && lastCloudError
+    ? "Cloud API Notice (Local Fallback Active)"
+    : apiKey && isCustomGateway
+    ? "Live Cloud AI (Club Gateway Active)"
+    : apiKey
+    ? "Live Cloud AI (Gemini Flash Active)"
+    : "Highveld Local Engine (Offline Ready)";
+
   return (
     <div className="ipac-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="ipac-sheet ipac-coach-hub-sheet" role="dialog" aria-modal="true" aria-label="AI Head Coach and Founder Hub">
@@ -1194,17 +1250,9 @@ export default function AICoachHub({
             <div className="ipac-coach-badge">
               <span
                 className="ipac-coach-status-dot"
-                style={{
-                  background: apiKey && !lastCloudError ? "#10b981" : apiKey && lastCloudError ? "#f59e0b" : "#38bdf8",
-                }}
+                style={{ background: statusDotColor }}
               />
-              <span>
-                {apiKey && !lastCloudError
-                  ? "Live Cloud AI (Gemini Flash Active)"
-                  : apiKey && lastCloudError
-                  ? "Cloud API Notice (Local Fallback Active)"
-                  : "Local Coach Engine"}
-              </span>
+              <span>{statusBadgeText}</span>
             </div>
             <h2>Head Coach &amp; Founder</h2>
             <p className="ipac-hint" style={{ margin: 0 }}>
@@ -1346,10 +1394,10 @@ export default function AICoachHub({
               type="button"
               className="ipac-btn ipac-btn-quiet"
               style={{ fontSize: "0.8rem", padding: "6px 10px" }}
-              title="Cloud AI Settings"
+              title="Cloud AI Settings & Daily Share Status"
               onClick={() => setShowKeyDrawer((v) => !v)}
             >
-              {showKeyDrawer ? "Hide Key" : "API Key"}
+              {isAdmin ? (showKeyDrawer ? "Hide AI Config" : "AI Settings") : (showKeyDrawer ? "Hide Status" : "AI Status")}
             </button>
             <button
               type="button"
@@ -1413,94 +1461,146 @@ export default function AICoachHub({
           </div>
         )}
 
-        {/* API Key Drawer */}
+        {/* API Key / AI Status Drawer */}
         {showKeyDrawer && (
           <div className="ipac-coach-key-drawer">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-              <label htmlFor="coach-key-input" style={{ fontSize: "0.85rem", fontWeight: 700 }}>
-                Club AI Key or Custom API Link
+              <label htmlFor={isAdmin ? "coach-key-input" : undefined} style={{ fontSize: "0.85rem", fontWeight: 700 }}>
+                {isAdmin ? "Club AI Key or Custom API Link" : "Club AI Access & Daily Share Status"}
               </label>
-              <small style={{ color: "#94a3b8" }}>Google AI Studio / Custom Gateway</small>
+              <small style={{ color: "#94a3b8" }}>
+                {isAdmin ? "Google AI Studio / Custom Gateway" : "Managed by Club Admin"}
+              </small>
             </div>
 
             {isAdmin ? (
+              <>
+                <div
+                  style={{
+                    fontSize: "0.76rem",
+                    color: "#60a5fa",
+                    marginBottom: "8px",
+                    background: "rgba(59, 130, 246, 0.1)",
+                    padding: "5px 10px",
+                    borderRadius: "6px",
+                    border: "1px solid rgba(59, 130, 246, 0.25)",
+                  }}
+                >
+                  <b>Admin Configuration:</b> Saving a Gemini key or custom API gateway link configures it for this club, with each athlete receiving an independent daily cloud share.
+                </div>
+
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  <input
+                    id="coach-key-input"
+                    type="text"
+                    className="ipac-input"
+                    placeholder="Paste AIzaSy... or https://custom-gateway/..."
+                    value={apiKeyInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setApiKeyInput(val);
+                      setTestResult(null);
+                      const clean = val.trim().replace(/^["']|["']$/g, "");
+                      if (clean.startsWith("AIza") && clean.length >= 35) {
+                        const updatedCfg = saveClubAiConfig(
+                          { apiKey: clean, apiUrl: "", defaultDailyLimit: Number(dailyLimitInput) || 20 },
+                          currentAthlete,
+                          serverOpts
+                        );
+                        setClubAiConfig(updatedCfg);
+                        setApiKey(clean);
+                        setLastCloudError(null);
+                        showToast("Gemini API Key detected & saved! Live Cloud AI active.");
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSaveKey();
+                      }
+                    }}
+                    style={{ flex: 1, minWidth: "160px", fontFamily: "monospace", fontSize: "0.85rem" }}
+                  />
+                  <button
+                    type="button"
+                    className="ipac-btn ipac-btn-outline"
+                    disabled={keyTesting || !apiKeyInput.trim()}
+                    onClick={handleTestKey}
+                    style={{ fontSize: "0.82rem" }}
+                  >
+                    {keyTesting ? "Testing..." : "Test Connection"}
+                  </button>
+                  <button type="button" className="ipac-btn ipac-btn-primary" onClick={handleSaveKey} style={{ fontSize: "0.82rem" }}>
+                    Save for Squad
+                  </button>
+                  {apiKey && (
+                    <button
+                      type="button"
+                      className="ipac-btn ipac-btn-outline"
+                      onClick={() => {
+                        setApiKeyInput("");
+                        const updatedCfg = saveClubAiConfig(
+                          { apiKey: "", apiUrl: "" },
+                          currentAthlete,
+                          serverOpts
+                        );
+                        try {
+                          localStorage.removeItem("ipac_gemini_api_key");
+                          localStorage.removeItem("ipac_gemini_api_url");
+                        } catch {}
+                        setApiKey("");
+                        setTestResult(null);
+                        setLastCloudError(null);
+                        setClubAiConfig(updatedCfg);
+                        showToast("Cleared API key; operating on offline Highveld engine");
+                      }}
+                      style={{ fontSize: "0.82rem" }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {apiKey && (
+                  <div style={{ marginTop: "8px", display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                    <button
+                      type="button"
+                      className="ipac-btn ipac-btn-outline"
+                      style={{ fontSize: "0.78rem", padding: "4px 10px", borderColor: "#38bdf8", color: "#38bdf8" }}
+                      onClick={handleCopyShareLink}
+                    >
+                      Copy Club AI Setup Link
+                    </button>
+                    <span style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
+                      1-tap link to activate this club key/gateway on teammates' phones.
+                    </span>
+                  </div>
+                )}
+              </>
+            ) : (
               <div
                 style={{
-                  fontSize: "0.76rem",
-                  color: "#60a5fa",
+                  fontSize: "0.78rem",
+                  color: "#cbd5e1",
                   marginBottom: "8px",
-                  background: "rgba(59, 130, 246, 0.1)",
-                  padding: "5px 10px",
-                  borderRadius: "6px",
-                  border: "1px solid rgba(59, 130, 246, 0.25)",
+                  background: "rgba(15, 23, 42, 0.45)",
+                  padding: "8px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(148, 163, 184, 0.2)",
+                  lineHeight: 1.45,
                 }}
               >
-                <b>Admin Configuration:</b> As Club Admin, saving this key or link syncs it club-wide so it caters for all squad athletes, each receiving their own daily share.
-              </div>
-            ) : (
-              <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginBottom: "8px" }}>
-                Managed centrally by Coach Siyavuya Thomas and Team IT Lead Asemahle Nkwali. All squad members share this club key with separate daily quotas.
+                <div>
+                  <b>Connection Status:</b>{" "}
+                  <span style={{ color: apiKey ? "#10b981" : "#38bdf8" }}>
+                    {apiKey ? (isCustomGateway ? "Connected via Club AI Gateway" : "Connected via Club Gemini Flash") : "Highveld Local Engine (No Cloud Key Configured)"}
+                  </span>
+                </div>
+                <div style={{ color: "#94a3b8", marginTop: "2px" }}>
+                  Managed centrally by Coach Siyavuya Thomas &amp; Team IT Lead Asemahle Nkwali. You automatically keep your own independent daily cloud share ({profileShare.usedToday} / {profileShare.dailyLimit} used today).
+                </div>
               </div>
             )}
-
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              <input
-                id="coach-key-input"
-                type="text"
-                className="ipac-input"
-                placeholder="Paste AIzaSy... or https://custom-gateway/..."
-                value={apiKeyInput}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setApiKeyInput(val);
-                  setTestResult(null);
-                  const clean = val.trim().replace(/^["']|["']$/g, "");
-                  if (clean.startsWith("AIza") && clean.length >= 35) {
-                    saveGeminiApiKey(clean, currentAthlete);
-                    setApiKey(clean);
-                    setLastCloudError(null);
-                    showToast("Gemini API Key detected & saved! Live Cloud AI active.");
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleSaveKey();
-                  }
-                }}
-                style={{ flex: 1, minWidth: "160px", fontFamily: "monospace", fontSize: "0.85rem" }}
-              />
-              <button
-                type="button"
-                className="ipac-btn ipac-btn-outline"
-                disabled={keyTesting || !apiKeyInput.trim()}
-                onClick={handleTestKey}
-                style={{ fontSize: "0.82rem" }}
-              >
-                {keyTesting ? "Testing..." : "Test Connection"}
-              </button>
-              <button type="button" className="ipac-btn ipac-btn-primary" onClick={handleSaveKey} style={{ fontSize: "0.82rem" }}>
-                Save for Squad
-              </button>
-              {apiKey && (
-                <button
-                  type="button"
-                  className="ipac-btn ipac-btn-outline"
-                  onClick={() => {
-                    setApiKeyInput("");
-                    saveGeminiApiKey("", currentAthlete);
-                    setApiKey("");
-                    setTestResult(null);
-                    setLastCloudError(null);
-                    setClubAiConfig(loadClubAiConfig());
-                    showToast("Cleared API key; operating on offline Highveld engine");
-                  }}
-                  style={{ fontSize: "0.82rem" }}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
 
             {testResult && (
               <div
@@ -1545,7 +1645,7 @@ export default function AICoachHub({
                       onChange={(e) => {
                         const val = Number(e.target.value);
                         setDailyLimitInput(val);
-                        const updated = saveClubAiConfig({ defaultDailyLimit: val }, currentAthlete);
+                        const updated = saveClubAiConfig({ defaultDailyLimit: val }, currentAthlete, serverOpts);
                         setClubAiConfig(updated);
                         setProfileShare(getProfileAiShare(currentAthlete || null));
                         setSquadRoster(getSquadAiShareRoster());
@@ -1681,15 +1781,17 @@ export default function AICoachHub({
                   <span>Squad AI: Ready to configure</span>
                 )}
               </div>
-              <button
-                type="button"
-                className="ipac-btn ipac-btn-quiet"
-                style={{ fontSize: "0.72rem", padding: "2px 6px" }}
-                disabled={syncingCloud}
-                onClick={handleSyncToCloud}
-              >
-                {syncingCloud ? "Syncing..." : "Sync to Club Cloud"}
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="ipac-btn ipac-btn-quiet"
+                  style={{ fontSize: "0.72rem", padding: "2px 6px" }}
+                  disabled={syncingCloud}
+                  onClick={handleSyncToCloud}
+                >
+                  {syncingCloud ? "Syncing..." : "Sync to Club Cloud"}
+                </button>
+              )}
             </div>
 
             {syncNotice && (
