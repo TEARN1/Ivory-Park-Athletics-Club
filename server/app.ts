@@ -7,7 +7,10 @@ import { initialRelay, relayReduce, type RelayState } from "../src/lib/relay";
 import { emptyTiming, timingReduce, type SharedTiming } from "../src/lib/timing";
 import { renderClubPage, renderResultsPage, sanitizeBundle, type PublicBundle } from "../src/lib/publicSite";
 
-export interface Options { coachToken?: string; dataFile?: string; allowedOrigin?: string }
+export interface Options { coachToken?: string; dataFile?: string; allowedOrigin?: string; geminiApiKey?: string; geminiModels?: string[]; fetchImpl?: typeof fetch }
+
+/** Current Gemini models, newest alias first. The old 1.5 / 2.0 names are retired by Google, so they are not tried. */
+export const DEFAULT_GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
 interface Joiner { id: string; deviceId: string; name: string; bib: string | null; at: number }
 interface Program { code: string; date: string; distanceKm: number; open: boolean; createdAt: number; joiners: Joiner[] }
 interface Db {
@@ -38,6 +41,62 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
   };
   const isCoach = (tok?: string | null) => !!opts.coachToken && !!tok && same(tok, opts.coachToken);
   const rooms = new Map<string, Room>();
+  const doFetch = opts.fetchImpl ?? fetch;
+  const geminiKey = () => (opts.geminiApiKey || db.aiConfig?.apiKey || "").trim();
+  const models = opts.geminiModels?.length ? opts.geminiModels : DEFAULT_GEMINI_MODELS;
+  // A small per-address limit so one phone cannot use up the club's free Gemini quota.
+  const aiHits = new Map<string, number[]>();
+  const aiAllowed = (ip: string) => {
+    const now = Date.now(), recent = (aiHits.get(ip) ?? []).filter((t) => now - t < 10 * 60_000);
+    if (recent.length >= 30) { aiHits.set(ip, recent); return false; }
+    recent.push(now); aiHits.set(ip, recent); return true;
+  };
+  // Never send the key itself to phones: they only learn that the club coach is ready.
+  const publicAiConfig = () => ({
+    hasKey: !!geminiKey(),
+    defaultDailyLimit: db.aiConfig?.defaultDailyLimit ?? 20,
+    updatedAt: db.aiConfig?.updatedAt ?? 0,
+    updatedBy: db.aiConfig?.updatedBy ?? "Club Admin",
+  });
+  async function coachChat(req: IncomingMessage, res: ServerResponse) {
+    const key = geminiKey();
+    if (!key) return reply(res, 503, { error: "The club AI coach is not set up yet. Ask a coach to add the Gemini key on the server." });
+    const ip = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket.remoteAddress || "?";
+    if (!aiAllowed(ip)) return reply(res, 429, { error: "Too many questions in a short time. Wait a few minutes and try again." });
+    const b = await readJson(req, 6_000_000);
+    if (!Array.isArray(b.contents) || !b.contents.length) return reply(res, 400, { error: "No question was sent" });
+    const body = JSON.stringify({
+      ...(b.systemInstruction ? { systemInstruction: b.systemInstruction } : {}),
+      contents: b.contents.slice(-30),
+      generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
+    });
+    let lastErr = "The AI service did not answer";
+    for (const model of models) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 45_000);
+        try {
+          const r = await doFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body, signal: ctrl.signal,
+          });
+          const data: any = await r.json().catch(() => null);
+          if (r.ok) {
+            const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("").trim();
+            if (text) return reply(res, 200, { text, model, candidates: [{ content: { role: "model", parts: [{ text }] } }] });
+            const why = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason;
+            lastErr = why ? `The AI would not answer that (${why}). Try asking another way.` : "The AI sent an empty answer";
+            break;
+          }
+          lastErr = data?.error?.message || `HTTP ${r.status}`;
+          if (r.status === 400 && /api key/i.test(lastErr)) return reply(res, 502, { error: "The club's Gemini key is not valid. A coach needs to replace it." });
+          if (r.status === 429 || r.status >= 500) { await new Promise((ok) => setTimeout(ok, 800 * (attempt + 1))); continue; }
+          break; // 404 (model not available) or other: try the next model
+        } catch (e) {
+          lastErr = (e as Error).name === "AbortError" ? "The AI took too long to answer" : (e as Error).message;
+        } finally { clearTimeout(timer); }
+      }
+    }
+    return reply(res, 502, { error: lastErr });
+  }
   const send = (ws: WebSocket, m: unknown) => ws.readyState === 1 && ws.send(JSON.stringify(m));
   const roomState = (r: Room) => ({ type: "state", serverNow: Date.now(), relay: r.relay, startedAt: r.startedAt, beacon: r.beacon, positions: [...r.positions.values()].slice(-200), timing: r.timing, runners: [...r.clients].map((c) => c.runnerId).filter(Boolean) });
   const broadcast = (r: Room, m: unknown) => r.clients.forEach((c) => send(c.ws, m));
@@ -157,7 +216,8 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
         rooms.forEach((r) => broadcast(r, { type: "notice", notice: n })); wss.clients.forEach((c) => send(c, { type: "notice", notice: n }));
         return reply(res, 201, n);
       }
-      if (path === "/club/ai-config" && req.method === "GET") return reply(res, 200, db.aiConfig ?? null);
+      if (path === "/club/ai-config" && req.method === "GET") return reply(res, 200, db.aiConfig || opts.geminiApiKey ? publicAiConfig() : null);
+      if (path === "/coach/chat" && req.method === "POST") return await coachChat(req, res);
       if (path === "/club/ai-config" && req.method === "POST") {
         const b = await readJson(req);
         db.aiConfig = {
@@ -168,7 +228,7 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
           updatedBy: clean(b.updatedBy, 100) || "Club Admin",
         };
         persist();
-        return reply(res, 200, { ok: true, config: db.aiConfig });
+        return reply(res, 200, { ok: true, config: publicAiConfig() });
       }
       reply(res, 404, { error: "Not found" });
     } catch (e) { reply(res, 400, { error: (e as Error).message }); }

@@ -500,7 +500,7 @@ describe("geminiCoach engine", () => {
       try {
         const res = await validateGeminiApiKey("AIzaSyFakeKeyValid1234567890123456789");
         expect(res.valid).toBe(true);
-        expect(res.model).toBe("gemini-2.0-flash");
+        expect(res.model).toBe("gemini-flash-latest");
       } finally {
         globalThis.fetch = originalFetch;
       }
@@ -582,7 +582,7 @@ describe("geminiCoach engine", () => {
           roleMode: "athlete",
         });
         expect(res.source).toBe("cloud");
-        expect(res.modelUsed).toBe("gemini-2.0-flash");
+        expect(res.modelUsed).toBe("gemini-flash-latest");
         expect(res.text).toBe("Hello runner, your Highveld training looks strong today.");
       } finally {
         globalThis.fetch = originalFetch;

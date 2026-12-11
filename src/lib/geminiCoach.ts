@@ -120,7 +120,7 @@ export function saveGeminiApiKey(key: string, adminProfile?: AthleteProfile | nu
   } catch {}
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 12000): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 30000): Promise<Response> {
   if (typeof AbortController === "undefined") {
     return fetch(url, init);
   }
@@ -130,12 +130,21 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
     return await fetch(url, { ...init, signal: ctrl.signal });
   } catch (err: any) {
     if (err?.name === "AbortError") {
-      throw new Error("Request timed out after 12s");
+      throw new Error("The AI took too long to answer (30s). Check your signal and try again.");
     }
     throw err;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Current Gemini models, newest alias first. The 1.5 and 2.0 models are retired by Google. */
+export const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+
+/** All text parts of the first answer joined (Gemini can split one answer into several parts). */
+export function geminiText(data: any): string {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  return Array.isArray(parts) ? parts.map((p: any) => (typeof p?.text === "string" ? p.text : "")).join("") : "";
 }
 
 export interface KeyValidationResult {
@@ -189,21 +198,16 @@ export async function validateGeminiApiKey(apiKeyOrUrl: string): Promise<KeyVali
     }
   }
 
-  const modelsToTry = [
-    "gemini-2.0-flash",
-    "gemini-2.5-flash",
-    "gemini-2.0-flash-lite",
-    "gemini-1.5-flash",
-  ];
+  const modelsToTry = GEMINI_MODELS;
 
   let lastError = "Unable to connect to Google Gemini API.";
 
   for (const model of modelsToTry) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(clean)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const res = await fetchWithTimeout(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": clean },
         body: JSON.stringify({
           contents: [
             {
@@ -1432,7 +1436,7 @@ Guidelines:
           if (res.ok) {
             const data = await res.json();
             const textResponse =
-              data.candidates?.[0]?.content?.parts?.[0]?.text ||
+              geminiText(data) ||
               data.choices?.[0]?.message?.content ||
               data.text ||
               data.response ||
@@ -1457,19 +1461,14 @@ Guidelines:
 
       // Path B: Standard Google AI Studio Flash Models (only when no custom endpoint URL is active)
       if (!candidateText && effectiveApiKey && !effectiveEndpointUrl) {
-        const modelsToTry = [
-          "gemini-2.0-flash",
-          "gemini-2.5-flash",
-          "gemini-2.0-flash-lite",
-          "gemini-1.5-flash",
-        ];
+        const modelsToTry = GEMINI_MODELS;
 
         for (const model of modelsToTry) {
           try {
-            const modelUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(effectiveApiKey)}`;
+            const modelUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
             const res = await fetchWithTimeout(modelUrl, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", "x-goog-api-key": effectiveApiKey },
               body: JSON.stringify({
                 systemInstruction: {
                   parts: [{ text: `${systemPrompt}\n\nSchedule Context: ${JSON.stringify(context.schedule)}` }],
@@ -1480,12 +1479,17 @@ Guidelines:
 
             if (res.ok) {
               const data = await res.json();
-              const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+              const textResponse = geminiText(data);
               if (textResponse && textResponse.trim()) {
                 candidateText = textResponse.trim();
                 usedModel = model;
                 break;
               }
+              const why = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason;
+              cloudErrorNotice = why ? `${model} would not answer (${why})` : `${model} sent an empty answer`;
+            } else if (res.status === 429 || res.status === 503) {
+              cloudErrorNotice = `${model} is busy (HTTP ${res.status})`;
+              await new Promise((ok) => setTimeout(ok, 700));
             } else {
               const errJson = await res.json().catch(() => null);
               const msg = errJson?.error?.message || `HTTP ${res.status}`;

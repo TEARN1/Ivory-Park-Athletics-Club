@@ -51,13 +51,46 @@ describe("http", () => {
     expect(postRes.status).toBe(200);
     const body = (await postRes.json()) as any;
     expect(body.ok).toBe(true);
-    expect(body.config.apiKey).toBe("AIzaTestClubWideKey");
+    expect(body.config.apiKey).toBeUndefined();
+    expect(body.config.hasKey).toBe(true);
     expect(body.config.defaultDailyLimit).toBe(25);
 
     const getRes = await fetch(`${base}/club/ai-config`);
     expect(getRes.status).toBe(200);
     const config = (await getRes.json()) as any;
-    expect(config.apiKey).toBe("AIzaTestClubWideKey");
+    expect(config.apiKey).toBeUndefined(); // the key never leaves the server
+    expect(JSON.stringify(config)).not.toContain("AIza");
+  });
+});
+
+describe("AI coach proxy", () => {
+  it("answers through Gemini without exposing the key, and falls back to the next model", async () => {
+    const calls: { url: string; key: string }[] = [];
+    const fake = (async (url: string, init: any) => {
+      calls.push({ url, key: init.headers["x-goog-api-key"] });
+      if (url.includes("gone-model")) return new Response(JSON.stringify({ error: { message: "not found" } }), { status: 404 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Easy run " }, { text: "today." }] } }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const ai = createApp({ geminiApiKey: "AIzaServerOnly", geminiModels: ["gone-model", "gemini-2.5-flash"], fetchImpl: fake });
+    await new Promise<void>((r) => ai.server.listen(0, r));
+    const url = `http://127.0.0.1:${(ai.server.address() as AddressInfo).port}`;
+    const cfg = (await (await fetch(`${url}/club/ai-config`)).json()) as any;
+    expect(cfg.hasKey).toBe(true);
+    const r = await fetch(`${url}/coach/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }) });
+    const out = (await r.json()) as any;
+    expect(r.status).toBe(200);
+    expect(out.text).toBe("Easy run today.");
+    expect(out.model).toBe("gemini-2.5-flash");
+    expect(calls.every((c) => c.key === "AIzaServerOnly" && !c.url.includes("key="))).toBe(true);
+    expect((await fetch(`${url}/coach/chat`, { method: "POST", body: "{}" })).status).toBe(400);
+    await ai.close();
+  });
+  it("says plainly when no key is set", async () => {
+    const ai = createApp({});
+    await new Promise<void>((r) => ai.server.listen(0, r));
+    const r = await fetch(`http://127.0.0.1:${(ai.server.address() as AddressInfo).port}/coach/chat`, { method: "POST", body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }) });
+    expect(r.status).toBe(503);
+    await ai.close();
   });
 });
 describe("live relay", () => {
