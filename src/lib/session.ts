@@ -1,4 +1,6 @@
-export interface Runner { id: string; name: string; bib: string; buddyId?: string; joinId?: string; memberId?: string; groupId?: string }
+export interface Runner { id: string; name: string; bib: string; buddyId?: string; joinId?: string; memberId?: string; groupId?: string;
+  startOffsetSec?: number;            // handicap start: seconds after the gun this runner sets off
+}
 export interface Session {
   id: string; date: string; distanceKm: number;
   runners: Runner[];
@@ -48,9 +50,11 @@ export function standings(s: Session): Row[] {
   const done = s.runners.filter((r) => s.finishes[r.id] !== undefined)
     .sort((a, b) => s.finishes[a.id] - s.finishes[b.id]);
   const lead = done.length ? s.finishes[done[0].id] : 0;
+  // Place is the order across the line (in a handicap race that is the point); time is the runner's own run time.
+  const own = (r: Runner) => Math.max(0, s.finishes[r.id] - (r.startOffsetSec ?? 0) * 1000);
   return done.map((runner, i) => ({
-    runner, rank: i + 1, elapsedMs: s.finishes[runner.id],
-    paceSecPerKm: s.finishes[runner.id] / 1000 / s.distanceKm, gapMs: s.finishes[runner.id] - lead,
+    runner, rank: i + 1, elapsedMs: own(runner),
+    paceSecPerKm: own(runner) / 1000 / s.distanceKm, gapMs: s.finishes[runner.id] - lead,
   }));
 }
 export function updateRunner(s: Session, id: string, name: string, bib: string): Session {

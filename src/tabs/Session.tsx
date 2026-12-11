@@ -7,6 +7,9 @@ import { shareOrSave, resultsImage } from "../lib/shareImage";
 import { playStarterHorn, playWhistleBlast, spokenTime } from "../lib/sound";
 import { loadHistory } from "../lib/store";
 import * as W from "../lib/workout";
+import * as H from "../lib/handicap";
+import BibScanner from "../ui/BibScanner";
+import { beep, say } from "../lib/sound";
 import { Confirm, download } from "../ui";
 import { authenticateWithBiometrics } from "../lib/biometrics";
 import { getCurrentAthlete } from "../lib/auth";
@@ -40,6 +43,13 @@ function Setup({ s, act, pending, serverOn, distances, joinSlot, members, onSave
     <>
       <TypeCard s={s} act={act} distances={distances} />
       <GroupsCard s={s} act={act} />
+      {(s.mode ?? "race") === "race" && <HandicapCard s={s} act={act} members={members} />}
+      {members.some((m) => m.bib) && <BibScanner onBib={(b) => {
+        const m = members.find((x) => x.active && x.bib === b);
+        if (!m) return `No active club runner has bib ${b}`;
+        if (s.runners.some((r) => r.memberId === m.id)) return `${m.name} is already checked in`;
+        try { const next = checkIn(s, m, b); act(() => next); return `${m.name} (bib ${b}) checked in`; } catch (e) { return (e as Error).message; }
+      }} />}
 
       {joinSlot}
 
@@ -273,6 +283,7 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
   };
   return (
     <>
+      {H.isHandicap(s) && <StartCalls s={s} now={now} />}
       <section className="ipac-clockcard" aria-label="Race clock">
         <div className="ipac-live"><i /> {laps ? `Laps · ${laps.count} x ${laps.km * 1000} m` : `Race clock · ${s.distanceKm} km`}</div>
         <div className="ipac-clock" role="timer">{S.fmtTime(now - s.startedAt!)}</div>
@@ -327,6 +338,49 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
           : <Confirm className="ipac-btn ipac-btn-outline ipac-btn-wide" label="End session" ask={`${left.length} still running. End anyway?`} onYes={() => onEnd(S.endSession(s, Date.now()))} />}
       </div></div>
     </>
+  );
+}
+
+/* ---------- Handicap starts ---------- */
+function HandicapCard({ s, act, members }: { s: S.Session; act: Act; members: C.Member[] }) {
+  const on = H.isHandicap(s);
+  if (s.runners.length < 2) return null;
+  return (
+    <section className="ipac-card">
+      <h2>Handicap start</h2>
+      <p className="ipac-hint">Slower runners set off first, so everyone should finish close together. Uses each runner's target pace (or pace group; 6:30/km if unknown). Places are the order across the line; each runner still gets their own time.</p>
+      {on ? (
+        <>
+          <table className="ipac-table"><thead><tr><th>Goes at</th><th>Runners</th></tr></thead><tbody>
+            {H.startWaves(s).map((w) => <tr key={w.offsetSec}><td>{S.fmtTime(w.offsetSec * 1000)}</td><td>{w.runners.map((r) => (
+              <label key={r.id} style={{ marginRight: 8 }}>{S.label(r)} <input aria-label={`Start offset for ${S.label(r)} in seconds`} type="number" min={0} max={3600} step={5} style={{ width: 70 }} value={r.startOffsetSec ?? 0} onChange={(e) => act((x) => H.setOffset(x, r.id, +e.target.value))} /></label>
+            ))}</td></tr>)}
+          </tbody></table>
+          <button className="ipac-btn ipac-btn-quiet" onClick={() => act(H.clearHandicap)}>Everyone starts together</button>
+        </>
+      ) : <button className="ipac-btn ipac-btn-outline" onClick={() => act((x) => H.planHandicap(x, members))}>Work out handicap starts</button>}
+    </section>
+  );
+}
+
+function StartCalls({ s, now }: { s: S.Session; now: number }) {
+  const next = H.nextWave(s, now);
+  const said = useState(() => new Set<string>())[0];
+  useEffect(() => {
+    if (!next) return;
+    const key = `${next.offsetSec}:${next.inSec}`;
+    if (said.has(key)) return; said.add(key);
+    const who = next.runners.map((r) => r.name.trim().split(/\s+/)[0] || `bib ${r.bib}`).join(", ");
+    if (next.inSec === 10) say(`${who}, ten seconds`);
+    if (next.inSec === 0 && next.offsetSec > 0) { beep(1200, 500); say(`${who}, go`); }
+  }, [next?.offsetSec, next?.inSec]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!next) return null;
+  return (
+    <section className="ipac-card" role="status" aria-live="polite">
+      <h2>Next to start</h2>
+      <p style={{ fontSize: "1.6rem", fontWeight: 800, margin: 0 }}>{next.inSec > 0 ? `in ${next.inSec} s` : "GO"}</p>
+      <p>{next.runners.map((r) => S.label(r)).join(", ")}</p>
+    </section>
   );
 }
 

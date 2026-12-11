@@ -4,6 +4,7 @@ import type { Session } from "../lib/session";
 import * as O from "../lib/clubOps";
 import { kvGet, kvSet } from "../lib/store";
 import { qrSvg } from "../lib/join";
+import { BIB_PREFIX } from "../ui/BibScanner";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => today().slice(0, 7);
@@ -41,7 +42,7 @@ export default function ClubTools({ club, setClub, history, setHistory, isCoach 
   };
   const printBibs = () => {
     const w = window.open("", "_blank"); if (!w) { setMsg("Allow pop-ups to print bib sheets."); return; }
-    const cards = members.filter((m) => m.bib).map((m) => `<div class="bib"><div class="n">${m.bib}</div><div class="nm">${m.name.split(/\s+/)[0]}</div>${qrSvg(`IPAC-BIB:${m.bib}`)}</div>`).join("");
+    const cards = members.filter((m) => m.bib).map((m) => `<div class="bib"><div class="n">${m.bib}</div><div class="nm">${m.name.split(/\s+/)[0]}</div>${qrSvg(`${BIB_PREFIX}${m.bib}`)}</div>`).join("");
     w.document.write(`<!doctype html><title>IPAC bibs</title><style>body{font-family:sans-serif}.bib{display:inline-block;width:45%;margin:1%;border:2px solid #000;text-align:center;padding:8px;page-break-inside:avoid}.n{font-size:72px;font-weight:800}.nm{font-size:20px}svg{width:110px;height:110px}</style>${cards || "<p>No members have bib numbers yet.</p>"}<script>window.print()<\/script>`);
     w.document.close();
   };
