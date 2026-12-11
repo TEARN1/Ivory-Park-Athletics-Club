@@ -99,8 +99,11 @@ export function safetyAlerts(s: Session, now: number, slowPaceSec = 720): Alert[
   const limit = s.distanceKm * slowPaceSec * 1000, last = rows[rows.length - 1]?.elapsedMs, half = rows.length >= Math.ceil(s.runners.length / 2);
   const typical = median(rows.map((r) => r.elapsedMs));
   for (const r of out) {
-    if (elapsed > limit) alerts.push({ runnerId: r.id, reason: `Still out after ${Math.round(elapsed / 60000)} min, slower than ${Math.floor(slowPaceSec / 60)}:${String(slowPaceSec % 60).padStart(2, "0")} per km` });
-    else if (half && last !== undefined && typical !== undefined && elapsed > last * 1.25 && elapsed - last > 180000) alerts.push({ runnerId: r.id, reason: `Well behind the group: ${Math.round((elapsed - last) / 60000)} min after the last finisher` });
+    // Handicap race: count from the runner's own start, and say nothing before they have set off.
+    const own = elapsed - (r.startOffsetSec ?? 0) * 1000;
+    if (own <= 0) continue;
+    if (own > limit) alerts.push({ runnerId: r.id, reason: `Still out after ${Math.round(own / 60000)} min, slower than ${Math.floor(slowPaceSec / 60)}:${String(slowPaceSec % 60).padStart(2, "0")} per km` });
+    else if (half && last !== undefined && typical !== undefined && own > last * 1.25 && own - last > 180000) alerts.push({ runnerId: r.id, reason: `Well behind the group: ${Math.round((own - last) / 60000)} min after the last finisher` });
   }
   return alerts;
 }

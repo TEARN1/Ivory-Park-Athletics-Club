@@ -1,4 +1,6 @@
-export interface Runner { id: string; name: string; bib: string; buddyId?: string; joinId?: string; memberId?: string; groupId?: string }
+export interface Runner { id: string; name: string; bib: string; buddyId?: string; joinId?: string; memberId?: string; groupId?: string;
+  startOffsetSec?: number;            // handicap start: seconds after the gun this runner sets off
+}
 export interface Session {
   id: string; date: string; distanceKm: number;
   runners: Runner[];
@@ -38,7 +40,13 @@ export const setBuddy = (s: Session, id: string, buddyId?: string): Session => {
 export const start = (s: Session, now: number): Session => (s.startedAt !== undefined ? s : { ...s, startedAt: now });
 export function finish(s: Session, id: string, now: number): Session {
   if (s.startedAt === undefined || s.endedAt !== undefined || s.finishes[id] !== undefined) return s;
+  if (notStartedYet(s, id, now)) return s; // handicap race: this runner has not set off yet
   return { ...s, finishes: { ...s.finishes, [id]: Math.max(0, now - s.startedAt) } };
+}
+/** In a handicap race, true while the runner is still waiting for their own start. */
+export function notStartedYet(s: Session, id: string, now: number): boolean {
+  const off = s.runners.find((r) => r.id === id)?.startOffsetSec ?? 0;
+  return s.startedAt !== undefined && off > 0 && now - s.startedAt < off * 1000;
 }
 export const undoFinish = (s: Session, id: string): Session => {
   const { [id]: _drop, ...finishes } = s.finishes; return { ...s, finishes };
@@ -48,9 +56,11 @@ export function standings(s: Session): Row[] {
   const done = s.runners.filter((r) => s.finishes[r.id] !== undefined)
     .sort((a, b) => s.finishes[a.id] - s.finishes[b.id]);
   const lead = done.length ? s.finishes[done[0].id] : 0;
+  // Place is the order across the line (in a handicap race that is the point); time is the runner's own run time.
+  const own = (r: Runner) => Math.max(0, s.finishes[r.id] - (r.startOffsetSec ?? 0) * 1000);
   return done.map((runner, i) => ({
-    runner, rank: i + 1, elapsedMs: s.finishes[runner.id],
-    paceSecPerKm: s.finishes[runner.id] / 1000 / s.distanceKm, gapMs: s.finishes[runner.id] - lead,
+    runner, rank: i + 1, elapsedMs: own(runner),
+    paceSecPerKm: own(runner) / 1000 / s.distanceKm, gapMs: s.finishes[runner.id] - lead,
   }));
 }
 export function updateRunner(s: Session, id: string, name: string, bib: string): Session {
@@ -146,6 +156,7 @@ export function finishByBib(s: Session, bib: string, now: number): { session: Se
   let cur = s, r = s.runners.find((x) => x.bib === b);
   if (!r) { cur = addRunner(cur, "", b); r = cur.runners[cur.runners.length - 1]; }
   if (cur.finishes[r.id] !== undefined) throw new Error(`#${b} already has a finish time`);
+  if (notStartedYet(cur, r.id, now)) throw new Error(`#${b} has not started yet (handicap start)`);
   return { session: finish(cur, r.id, now), runner: r };
 }
 export const finishesByBib = (s: Session): Record<string, number> =>

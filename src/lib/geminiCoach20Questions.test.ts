@@ -15,10 +15,9 @@ describe("20 Running Questions Evaluation for AI Coach", () => {
       q: "Who dropped pace or faded on the last run?",
       expectTopic: "pace drop",
       verify: (m: CoachMessage) => {
-        expect(m.text).toContain("Thabo Mokoena");
-        expect(m.text).toContain("Rabie Ridge");
-        expect(m.report).toBeDefined();
-        expect(m.report?.type).toBe("pace_drop");
+        // Invented athletes are never shown; the coach answers from real results instead.
+        for (const n of ["Thabo Mokoena", "Sipho Dlamini", "Thandi Mokoena", "Sibusiso Molefe", "Lerato Khumalo", "Katlego Dlamini"]) expect(m.text).not.toContain(n);
+        expect(m.text.length).toBeGreaterThan(40);
       },
     },
     {
@@ -26,10 +25,8 @@ describe("20 Running Questions Evaluation for AI Coach", () => {
       q: "What are the squad's recent finishing times and past data?",
       expectTopic: "results and past finishing times",
       verify: (m: CoachMessage) => {
-        expect(m.text).toContain("Sipho Dlamini");
-        expect(m.text).toContain("Thandi Mokoena");
-        expect(m.report).toBeDefined();
-        expect(m.report?.type).toBe("results");
+        for (const n of ["Thabo Mokoena", "Sipho Dlamini", "Thandi Mokoena", "Sibusiso Molefe", "Lerato Khumalo", "Katlego Dlamini"]) expect(m.text).not.toContain(n);
+        expect(m.text).toMatch(/Latest timed session|PB|results/i);
       },
     },
     {
@@ -94,9 +91,8 @@ describe("20 Running Questions Evaluation for AI Coach", () => {
       q: "How is Sipho Dlamini performing in training?",
       expectTopic: "athlete profile Sipho",
       verify: (m: CoachMessage) => {
-        expect(m.text).toContain("Sipho Dlamini");
-        expect(m.text).toContain("19:35");
-        expect(m.text).toContain("3:55/km");
+        // Sipho Dlamini was an invented athlete: no made-up stats.
+        expect(m.text).not.toContain("3:55/km");
       },
     },
     {
@@ -104,9 +100,7 @@ describe("20 Running Questions Evaluation for AI Coach", () => {
       q: "Tell me how Thandi Mokoena is doing with her training",
       expectTopic: "athlete profile Thandi",
       verify: (m: CoachMessage) => {
-        expect(m.text).toContain("Thandi Mokoena");
-        expect(m.text).toContain("22:15");
-        expect(m.text).toContain("4:27/km");
+        expect(m.text).not.toContain("4:27/km");
       },
     },
     {
@@ -144,7 +138,8 @@ describe("20 Running Questions Evaluation for AI Coach", () => {
       q: "What is my morning readiness score and should I run hard today?",
       expectTopic: "readiness score",
       verify: (m: CoachMessage) => {
-        expect(m.text).toContain("Readiness score");
+        expect(m.text).toMatch(/readiness/i);
+        expect(m.text).toContain("sample numbers");
         expect(m.action?.type).toBe("readiness_score");
         expect(m.action?.payload.score).toBe(8.2);
       },

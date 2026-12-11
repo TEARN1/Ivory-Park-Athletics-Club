@@ -1,3 +1,4 @@
+import { newPersonalBests } from "../lib/clubOps";
 import { useEffect, useState, type ReactNode } from "react";
 import { sessionCsv, cgaAsaSanctionCsv, compressedSmsResults } from "../lib/csv";
 import * as C from "../lib/club";
@@ -6,6 +7,10 @@ import { shareOrSave, resultsImage } from "../lib/shareImage";
 import { playStarterHorn, playWhistleBlast, spokenTime } from "../lib/sound";
 import { loadHistory } from "../lib/store";
 import * as W from "../lib/workout";
+import * as H from "../lib/handicap";
+import BibScanner from "../ui/BibScanner";
+import FirstSaturday from "../ui/FirstSaturday";
+import { beep, say } from "../lib/sound";
 import { Confirm, download } from "../ui";
 import { authenticateWithBiometrics } from "../lib/biometrics";
 import { getCurrentAthlete } from "../lib/auth";
@@ -18,6 +23,7 @@ export interface SessionProps {
   distances: number[]; joinSlot: ReactNode;
   members: C.Member[]; onSaveMember: (r: S.Runner) => void;
   onStart: () => void; announce: (kind: "finishes" | "laps", text: string) => void; safetyPaceSec: number; logo: string;
+  history?: S.Session[];
 }
 
 export default function Session(p: SessionProps) {
@@ -36,11 +42,22 @@ function Setup({ s, act, pending, serverOn, distances, joinSlot, members, onSave
   const regulars = notIn.filter((m) => !C.needsConsent(m, yr)), blocked = notIn.filter((m) => C.needsConsent(m, yr));
   return (
     <>
+      <FirstSaturday />
       <TypeCard s={s} act={act} distances={distances} />
-      <GroupsCard s={s} act={act} />
+      <details className="ipac-more">
+        <summary className="ipac-btn ipac-btn-quiet ipac-btn-wide">More options: pace groups, handicap start, joining by phone</summary>
+        <GroupsCard s={s} act={act} />
+        {(s.mode ?? "race") === "race" && <HandicapCard s={s} act={act} members={members} />}
+        {joinSlot}
+      </details>
+      {members.some((m) => m.bib) && <BibScanner onBib={(b) => {
+        const m = members.find((x) => x.active && x.bib === b);
+        if (!m) return `No active club runner has bib ${b}`;
+        if (s.runners.some((r) => r.memberId === m.id)) return `${m.name} is already checked in`;
+        try { const next = checkIn(s, m, b); act(() => next); return `${m.name} (bib ${b}) checked in`; } catch (e) { return (e as Error).message; }
+      }} />}
 
-      {joinSlot}
-
+      
       <section className="ipac-card">
         <h2>Who is running? <span className="ipac-count">{n}</span></h2>
         <p className="ipac-hint" style={{ margin: "4px 0 10px" }}>
@@ -162,7 +179,7 @@ function RunnerHud({
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: "IPAC AMOLED HUD Running Clock",
+          title: "Big running clock",
           artist: "Ivory Park AC",
           album: "In-Run Lap Timing",
         });
@@ -191,7 +208,7 @@ function RunnerHud({
   return (
     <div className="ipac-hud-overlay" role="dialog" aria-modal="true" aria-label="Runner Heads-Up Display">
       <div className="ipac-hud-header">
-        <span className="ipac-hud-badge">AMOLED RUNNER HUD · ZERO-DATA</span>
+        <span className="ipac-hud-badge">BIG CLOCK</span>
         <button type="button" className="ipac-hud-close" onClick={onExit} aria-label="Exit HUD mode">
           Standard View (Exit)
         </button>
@@ -264,6 +281,7 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
       announce("laps", `${spokenName(r)}, ${lap === laps.count ? "finished" : `lap ${lap}`}, ${spokenTime(split)}${cue}`);
       return;
     }
+    if (S.notStartedYet(s, r.id, t)) { toast(`${S.label(r)} has not started yet`); return; }
     act((x) => S.finish(x, r.id, t));
     const place = S.standings(S.finish(s, r.id, t)).find((x) => x.runner.id === r.id);
     toast(`${S.label(r)} finished`, () => act((x) => S.undoFinish(x, r.id)));
@@ -271,14 +289,17 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
   };
   return (
     <>
+      {H.isHandicap(s) && <StartCalls s={s} now={now} />}
       <section className="ipac-clockcard" aria-label="Race clock">
         <div className="ipac-live"><i /> {laps ? `Laps · ${laps.count} x ${laps.km * 1000} m` : `Race clock · ${s.distanceKm} km`}</div>
         <div className="ipac-clock" role="timer">{S.fmtTime(now - s.startedAt!)}</div>
         <div className="ipac-prog" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={rows.length} aria-label="Runners home"><span style={{ width: `${(rows.length / total) * 100}%` }} /></div>
         <div className="ipac-clockfoot"><span>{rows.length} of {total} home</span><span>Median pace {S.fmtPace(median)}</span></div>
-        <div className="ipac-row2" style={{ marginTop: "12px", gap: "8px" }}>
+        <details className="ipac-more" style={{ marginTop: "12px" }}>
+        <summary className="ipac-btn ipac-btn-quiet">More</summary>
+        <div className="ipac-row2" style={{ marginTop: "8px", gap: "8px" }}>
           <button type="button" className="ipac-btn ipac-btn-outline" onClick={() => setShowHud(true)}>
-            AMOLED HUD Mode
+            Big clock (dark screen)
           </button>
           <div style={{ display: "flex", gap: "6px" }}>
             <button type="button" className="ipac-btn ipac-btn-quiet" title="Track Starter Horn" onClick={() => playStarterHorn()}>
@@ -289,6 +310,7 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
             </button>
           </div>
         </div>
+        </details>
       </section>
 
       {showHud && (
@@ -328,8 +350,52 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
   );
 }
 
+/* ---------- Handicap starts ---------- */
+function HandicapCard({ s, act, members }: { s: S.Session; act: Act; members: C.Member[] }) {
+  const on = H.isHandicap(s);
+  if (s.runners.length < 2) return null;
+  return (
+    <section className="ipac-card">
+      <h2>Handicap start</h2>
+      <p className="ipac-hint">Slower runners set off first, so everyone should finish close together. Uses each runner's target pace (or pace group; 6:30/km if unknown). Places are the order across the line; each runner still gets their own time.</p>
+      {on ? (
+        <>
+          <table className="ipac-table"><thead><tr><th>Goes at</th><th>Runners</th></tr></thead><tbody>
+            {H.startWaves(s).map((w) => <tr key={w.offsetSec}><td>{S.fmtTime(w.offsetSec * 1000)}</td><td>{w.runners.map((r) => (
+              <label key={r.id} style={{ marginRight: 8 }}>{S.label(r)} <input aria-label={`Start offset for ${S.label(r)} in seconds`} type="number" min={0} max={3600} step={5} style={{ width: 90 }} value={r.startOffsetSec ?? 0} onChange={(e) => act((x) => H.setOffset(x, r.id, +e.target.value))} /></label>
+            ))}</td></tr>)}
+          </tbody></table>
+          <button className="ipac-btn ipac-btn-quiet" onClick={() => act(H.clearHandicap)}>Everyone starts together</button>
+        </>
+      ) : <button className="ipac-btn ipac-btn-outline" onClick={() => act((x) => H.planHandicap(x, members))}>Work out handicap starts</button>}
+    </section>
+  );
+}
+
+function StartCalls({ s, now }: { s: S.Session; now: number }) {
+  const next = H.nextWave(s, now);
+  const said = useState(() => new Set<string>())[0];
+  useEffect(() => {
+    if (!next) return;
+    const key = `${next.offsetSec}:${next.inSec}`;
+    if (said.has(key)) return; said.add(key);
+    const who = next.runners.map((r) => r.name.trim().split(/\s+/)[0] || `bib ${r.bib}`).join(", ");
+    if (next.inSec === 10) say(`${who}, ten seconds`);
+    if (next.inSec === 0 && next.offsetSec > 0) { beep(1200, 500); say(`${who}, go`); }
+  }, [next?.offsetSec, next?.inSec]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!next) return null;
+  return (
+    <section className="ipac-card" role="status" aria-live="polite">
+      <h2>Next to start</h2>
+      <p style={{ fontSize: "1.6rem", fontWeight: 800, margin: 0 }}>{next.inSec > 0 ? `in ${next.inSec >= 60 ? S.fmtTime(next.inSec * 1000) : `${next.inSec} s`}` : "GO"}</p>
+      <p>{next.runners.map((r) => S.label(r)).join(", ")}</p>
+    </section>
+  );
+}
+
 /* ---------- 3. Results ---------- */
-function Done({ s, act, onNew, logo, toast, members }: SessionProps) {
+function Done({ s, act, onNew, logo, toast, members, history = [] }: SessionProps) {
+  const pbs = newPersonalBests(s, history);
   const rows = S.standings(s), out = S.stillRunning(s), median = S.groupMedianPace(s), [busy, setBusy] = useState(false);
   const [copiedSms, setCopiedSms] = useState(false);
   const share = async () => { setBusy(true); try { const how = await shareOrSave(await resultsImage(s, logo), `ipac-results-${s.date}.png`); toast(how === "saved" ? "Results image saved" : "Results image ready to share"); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
@@ -353,6 +419,12 @@ function Done({ s, act, onNew, logo, toast, members }: SessionProps) {
           <div><b>{S.fmtPace(median)}</b><span>median pace</span></div>
         </div>
       </section>
+      {pbs.length > 0 && (
+        <section className="ipac-card" style={{ border: "2px solid var(--neon-green, #39d353)" }}>
+          <h2>New personal bests!</h2>
+          <ul className="ipac-list">{pbs.map((p) => <li key={p.runnerId}><strong>{p.name}</strong>: {S.fmtTime(p.ms)}{p.previousMs !== undefined ? ` (was ${S.fmtTime(p.previousMs)}, ${Math.round((p.previousMs - p.ms) / 1000)} s faster)` : " (first time at this distance)"}</li>)}</ul>
+        </section>
+      )}
       {s.mode && s.mode !== "race" && <WorkoutTable s={s} />}
       {s.mode === "reps" ? null : rows.length ? <Standings s={s} act={act} podium /> : <p className="ipac-empty">No finishers were recorded.</p>}
       {out.length > 0 && <section className="ipac-card"><h2>Did not finish</h2><p>{out.map((r) => S.label(r)).join(", ")}</p></section>}
@@ -362,7 +434,7 @@ function Done({ s, act, onNew, logo, toast, members }: SessionProps) {
         {s.mode !== "reps" && <button className="ipac-btn ipac-btn-outline" onClick={share} disabled={!rows.length || busy}>{busy ? "Making image…" : "Share results image"}</button>}
         <div className="ipac-row2">
           <button type="button" className="ipac-btn ipac-btn-outline" onClick={copySms} disabled={!rows.length}>
-            {copiedSms ? "SMS Text Copied" : "Copy Zero-Data SMS"}
+            {copiedSms ? "Copied" : "Copy results as SMS text"}
           </button>
           <button type="button" className="ipac-btn ipac-btn-outline" onClick={() => download(`ipac-cga-asa-${s.date}.csv`, cgaAsaSanctionCsv(s, members))} disabled={!rows.length}>
             CGA/ASA Sanction CSV
@@ -574,7 +646,7 @@ function BibKeypad({ s, act, toast, announce }: Pick<SessionProps, "s" | "act" |
   return (
     <div className="ipac-card" style={{ padding: "12px", margin: "12px 0" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-        <h3 style={{ margin: 0, fontSize: "0.95rem" }}>Rapid-Tap Bib Finish</h3>
+        <h3 style={{ margin: 0, fontSize: "0.95rem" }}>Finish by bib</h3>
         <div style={{ display: "flex", gap: "6px" }}>
           <button
             type="button"
@@ -586,7 +658,7 @@ function BibKeypad({ s, act, toast, announce }: Pick<SessionProps, "s" | "act" |
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3" />
             </svg>
-            <span>Biometric Finish</span>
+            <span>Fingerprint finish</span>
           </button>
           <button
             type="button"
@@ -594,7 +666,7 @@ function BibKeypad({ s, act, toast, announce }: Pick<SessionProps, "s" | "act" |
             onClick={() => setShowNumpad((v) => !v)}
             style={{ fontSize: "0.85rem", padding: "4px 8px" }}
           >
-            {showNumpad ? "Hide Keypad" : "Show 0-9 Keypad"}
+            {showNumpad ? "Hide keypad" : "Keypad"}
           </button>
         </div>
       </div>

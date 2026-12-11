@@ -5,7 +5,10 @@ export interface AthleteProfile {
   name: string;
   bib: string;
   phone?: string;
-  pin?: string; // 4-digit mobile PIN for privacy
+  /** Old plain PIN field; no longer stored. Kept only so old saved profiles still load. */
+  pin?: string;
+  /** Scrambled (hashed) PIN the athlete chose on this phone. The PIN itself is never stored. */
+  pinHash?: string;
   role: "athlete" | "coach" | "timekeeper";
   ageGroup: "Junior (under 20)" | "Senior (20-39)" | "Veteran (40-49)" | "Master (50+)";
   gender: "M" | "F" | "X";
@@ -43,7 +46,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Asemahle Nkwali",
     bib: "4",
     phone: "078-555-0404",
-    pin: "0404",
     role: "athlete",
     titleNote: "Me, The IT of the team",
     contributionPaid: "R550",
@@ -64,7 +66,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Siyavuya Thomas",
     bib: "1",
     phone: "071-555-0101",
-    pin: "0101",
     role: "coach",
     titleNote: "The Original Coach",
     ageGroup: "Veteran (40-49)",
@@ -80,7 +81,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Lympson Maifo",
     bib: "7",
     phone: "073-555-0707",
-    pin: "0707",
     role: "timekeeper",
     titleNote: "Time keeper",
     ageGroup: "Senior (20-39)",
@@ -98,7 +98,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "George Mmonwa",
     bib: "2",
     phone: "072-555-0202",
-    pin: "0202",
     role: "athlete",
     titleNote: "Club 5km Champion (18:21)",
     ageGroup: "Senior (20-39)",
@@ -116,7 +115,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Sibusekile Skhosana",
     bib: "3",
     phone: "074-555-0303",
-    pin: "0303",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -133,7 +131,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Bennet Molefe",
     bib: "5",
     phone: "076-555-0505",
-    pin: "0505",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -150,7 +147,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Jan Diale",
     bib: "6",
     phone: "079-555-0606",
-    pin: "0606",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -167,7 +163,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Somara Mashamaite",
     bib: "8",
     phone: "073-555-0808",
-    pin: "0808",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -184,7 +179,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Neo Mafa",
     bib: "10",
     phone: "072-555-1010",
-    pin: "1010",
     role: "athlete",
     titleNote: "Monday 4km Winner (15:04)",
     ageGroup: "Senior (20-39)",
@@ -203,7 +197,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Oscar Notshweleka",
     bib: "13",
     phone: "071-555-1313",
-    pin: "1313",
     role: "athlete",
     titleNote: "Monday 6km Winner (22:21)",
     ageGroup: "Senior (20-39)",
@@ -221,7 +214,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Sam Matlou",
     bib: "14",
     phone: "074-555-1414",
-    pin: "1414",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -238,7 +230,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Sibusiso Msibi",
     bib: "15",
     phone: "076-555-1515",
-    pin: "1515",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -255,7 +246,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Siyabanga Ndaba",
     bib: "16",
     phone: "079-555-1616",
-    pin: "1616",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -272,7 +262,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Gift Molefe",
     bib: "17",
     phone: "072-555-1717",
-    pin: "1717",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -289,7 +278,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Khutso Masekwameng",
     bib: "26",
     phone: "078-555-2626",
-    pin: "2626",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -306,7 +294,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Kingsley Mogadime",
     bib: "19",
     phone: "073-555-1919",
-    pin: "1919",
     role: "athlete",
     titleNote: "Monday 4km 2nd (18:01)",
     ageGroup: "Senior (20-39)",
@@ -325,7 +312,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Joseph Phasha",
     bib: "30",
     phone: "071-555-3030",
-    pin: "3030",
     role: "athlete",
     titleNote: "Subs Paid: R200",
     contributionPaid: "R200",
@@ -340,7 +326,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Mpho Chaba",
     bib: "31",
     phone: "074-555-3131",
-    pin: "3131",
     role: "athlete",
     titleNote: "Subs Paid: R200",
     contributionPaid: "R200",
@@ -355,7 +340,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Evidence Maphoru",
     bib: "32",
     phone: "076-555-3232",
-    pin: "3232",
     role: "athlete",
     titleNote: "Subs Paid: R200",
     contributionPaid: "R200",
@@ -370,7 +354,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Wendy Kganyago",
     bib: "33",
     phone: "079-555-3333",
-    pin: "3333",
     role: "athlete",
     titleNote: "Subs Paid: R200",
     contributionPaid: "R200",
@@ -385,7 +368,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Seopela Mokiri",
     bib: "35",
     phone: "071-555-3535",
-    pin: "3535",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -400,7 +382,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Amelia Masola",
     bib: "20",
     phone: "072-555-2020",
-    pin: "2020",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "F",
@@ -415,7 +396,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Sipho Dlamini",
     bib: "12",
     phone: "072-555-1212",
-    pin: "1212",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -434,7 +414,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Thandi Mokoena",
     bib: "11",
     phone: "071-555-1111",
-    pin: "1111",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "F",
@@ -453,7 +432,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Sibusiso Molefe",
     bib: "9",
     phone: "073-555-0707",
-    pin: "0707",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -472,7 +450,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Thabo Mokoena",
     bib: "24",
     phone: "074-555-2424",
-    pin: "2424",
     role: "athlete",
     ageGroup: "Veteran (40-49)",
     gender: "M",
@@ -491,7 +468,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Lerato Khumalo",
     bib: "18",
     phone: "076-555-1818",
-    pin: "1818",
     role: "athlete",
     ageGroup: "Junior (under 20)",
     gender: "F",
@@ -510,7 +486,6 @@ export const DEFAULT_CLUB_PROFILES: AthleteProfile[] = [
     name: "Katlego Dlamini",
     bib: "21",
     phone: "079-555-0909",
-    pin: "0909",
     role: "athlete",
     ageGroup: "Senior (20-39)",
     gender: "M",
@@ -530,7 +505,23 @@ const STORAGE_KEY_CURRENT_ATHLETE = "ipac_current_athlete";
 const STORAGE_KEY_ALL_PROFILES = "ipac_athlete_profiles_cache";
 
 /** Load all cached athlete profiles, initialized with defaults */
+/** Placeholder profiles that were invented for demos; never offered for sign-in. */
+const INVENTED_PROFILE_IDS = new Set(["profile-sipho-dlamini", "profile-thandi-mokoena", "profile-sibusiso-molefe", "profile-thabo-mokoena", "profile-lerato-khumalo", "profile-katlego-dlamini"]);
+const REAL_DEFAULTS = () => DEFAULT_CLUB_PROFILES.filter((p) => !INVENTED_PROFILE_IDS.has(p.id));
+
+/** Salted SHA-256 of a PIN (sync, small). Good enough to keep a PIN out of plain sight on the phone. */
+export async function hashPin(profileId: string, pin: string): Promise<string> {
+  const data = new TextEncoder().encode(`ipac-pin:${profileId}:${pin}`);
+  const buf = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function listClubProfiles(): AthleteProfile[] {
+  return rawListClubProfiles().filter((p) => !INVENTED_PROFILE_IDS.has(p.id)).map(({ pin: _plain, ...p }) => p);
+}
+
+function rawListClubProfiles(): AthleteProfile[] {
+  const DEFAULT_CLUB_PROFILES = REAL_DEFAULTS();
   if (typeof localStorage === "undefined") return [...DEFAULT_CLUB_PROFILES];
   try {
     const raw = localStorage.getItem(STORAGE_KEY_ALL_PROFILES);
@@ -632,12 +623,14 @@ export async function createAthleteProfile(
     assignedBib = String(nextBib);
   }
 
+  const newId = "profile-" + (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString());
+  const chosenPin = (input.pin || "").trim();
   const newProfile: AthleteProfile = {
-    id: "profile-" + (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString()),
+    id: newId,
     name: trimmedName,
     bib: assignedBib,
     phone: (input.phone || "").trim(),
-    pin: (input.pin || "").trim() || "1234",
+    ...(/^\d{4,6}$/.test(chosenPin) ? { pinHash: await hashPin(newId, chosenPin) } : {}),
     role: "athlete",
     ageGroup: input.ageGroup || "Senior (20-39)",
     gender: input.gender || "M",
@@ -664,22 +657,26 @@ export async function createAthleteProfile(
 }
 
 /** Quick sign-in by selecting existing athlete from roster */
-export function quickSignIn(profileId: string, pin?: string): { ok: boolean; profile?: AthleteProfile; message?: string } {
+/**
+ * Sign in on this phone. A PIN is always required. The first time an athlete signs in on a phone,
+ * the PIN they type becomes their PIN here (only a hash is kept).
+ */
+export async function quickSignIn(profileId: string, pin?: string): Promise<{ ok: boolean; profile?: AthleteProfile; message?: string; created?: boolean }> {
   const profiles = listClubProfiles();
   const found = profiles.find((p) => p.id === profileId || p.bib === profileId || p.name.toLowerCase() === profileId.toLowerCase());
-  if (!found) {
-    return { ok: false, message: "Athlete not found in club database" };
+  if (!found) return { ok: false, message: "Athlete not found in club database" };
+  const typed = (pin ?? "").trim();
+  if (!/^\d{4,6}$/.test(typed)) return { ok: false, message: "Type your 4 to 6 digit PIN. First time on this phone? Choose a PIN now and remember it." };
+  const h = await hashPin(found.id, typed);
+  if (found.pinHash) {
+    if (found.pinHash !== h) return { ok: false, message: "Incorrect PIN for " + found.name };
+    setCurrentAthlete(found);
+    return { ok: true, profile: found };
   }
-
-  // If PIN check required and provided
-  if (found.pin && pin !== undefined && pin.trim()) {
-    if (found.pin !== pin.trim()) {
-      return { ok: false, message: "Incorrect PIN for " + found.name };
-    }
-  }
-
-  setCurrentAthlete(found);
-  return { ok: true, profile: found };
+  const withPin = { ...found, pinHash: h, updatedAt: Date.now() };
+  saveProfileToCache(withPin);
+  setCurrentAthlete(withPin);
+  return { ok: true, profile: withPin, created: true };
 }
 
 /** Sync profile to Supabase database (The Resident & The Gruvs unified ecosystem) */

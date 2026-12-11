@@ -15,7 +15,7 @@ export default function AthleticLab() {
     <div className="ipac-card" style={{ marginTop: "12px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
         <div>
-          <h2 style={{ margin: 0 }}>Athletic Intelligence Lab</h2>
+          <h2 style={{ margin: 0 }}>Training lab</h2>
           <p className="ipac-hint" style={{ margin: "2px 0 0" }}>
             100 Sports science algorithms, physiological models, and Highveld pacing engines.
           </p>
@@ -256,7 +256,7 @@ function AltitudeWeatherModule() {
 
   return (
     <div className="ipac-form">
-      <h3 style={{ margin: "0 0 6px" }}>Gauteng Highveld Altitude & Thermal Strain Engine</h3>
+      <h3 style={{ margin: "0 0 6px" }}>Altitude and heat pace calculator</h3>
       <p className="ipac-hint">Adjusts sea-level marathon paces for 1,600m Highveld altitude, heat, humidity, and headwinds.</p>
       <div className="ipac-grid3">
         <label>Sea-Level Pace (Min/km)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { deviceId, getProgram, joinProgram, listToday, loadJoined, localDate, myJoin, saveJoined, type Joined, type Program } from "../lib/join";
-import { kvGet, kvSet, type Config } from "../lib/store";
+import { kvGet, kvSet, loadHistory, type Config } from "../lib/store";
 import type { ClubEvent } from "../lib/club";
 import { Confirm } from "../ui";
 import {
@@ -121,7 +121,7 @@ function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; se
           className="ipac-btn ipac-btn-hero"
           onClick={handleBiometricCheckIn}
           style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", padding: "8px 14px" }}
-          title="1-Touch Biometric Athlete Identification"
+          title="Sign in with fingerprint"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
@@ -134,7 +134,7 @@ function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; se
             <path d="M5.8 10a8 8 0 0 1 12.2 0" />
             <path d="M7 15a4 4 0 0 0 7 0" />
           </svg>
-          <span>Biometric 1-Touch Check-In</span>
+          <span>Fingerprint check-in</span>
         </button>
       </div>
 
@@ -167,7 +167,7 @@ function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; se
             />
           </label>
           <p className="ipac-hint" style={{ marginTop: "6px" }}>
-            All timing and session tracking runs 100% offline on this device. Tap Biometric 1-Touch Check-In or enter your name above.
+            All timing and session tracking runs 100% offline on this device. Tap Fingerprint check-in or enter your name above.
           </p>
           {err && <p role="alert" className="ipac-err">{err}</p>}
         </div>
@@ -441,9 +441,20 @@ function MileageTargetTracker() {
   const [customMonthly, setCustomMonthly] = useState(target.monthlyKm);
   const [goal, setGoal] = useState(target.raceGoal);
 
-  // Simulated representative weekly and monthly mileage for demo display
-  const completedWeeklyKm = 24.5;
-  const completedMonthlyKm = 108.0;
+  // Real distance only: timed club sessions this phone has, where the signed-in athlete ran.
+  const [done, setDone] = useState({ week: 0, month: 0, known: false });
+  useEffect(() => {
+    const me = getCurrentAthlete();
+    if (!me) return;
+    loadHistory().then((h) => {
+      const now = new Date(), weekAgo = Date.now() - 7 * 86_400_000, month = now.toISOString().slice(0, 7);
+      const mine = h.filter((s) => s.endedAt && s.runners.some((r) => (r.name ?? "").toLowerCase() === me.name.toLowerCase()));
+      const km = (xs: typeof mine) => Math.round(xs.reduce((a, s) => a + (s.distanceKm || 0), 0) * 10) / 10;
+      setDone({ week: km(mine.filter((s) => (s.endedAt ?? 0) >= weekAgo)), month: km(mine.filter((s) => s.date.startsWith(month))), known: true });
+    }).catch(() => {});
+  }, []);
+  const completedWeeklyKm = done.week;
+  const completedMonthlyKm = done.month;
 
   const weeklyPercent = Math.min(100, Math.round((completedWeeklyKm / target.weeklyKm) * 100));
   const monthlyPercent = Math.min(100, Math.round((completedMonthlyKm / target.monthlyKm) * 100));

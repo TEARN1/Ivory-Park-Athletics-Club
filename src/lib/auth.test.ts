@@ -27,33 +27,26 @@ describe("Athlete Authentication & Profile Management", () => {
   it("loads pre-seeded club profiles including Sipho and Thandi", () => {
     const profiles = listClubProfiles();
     expect(profiles.length).toBeGreaterThanOrEqual(6);
-    const sipho = profiles.find((p) => p.name === "Sipho Dlamini");
-    expect(sipho).toBeDefined();
-    expect(sipho?.bib).toBe("12");
-    expect(sipho?.best5k).toBe("19:35");
-
-    const thandi = profiles.find((p) => p.name === "Thandi Mokoena");
-    expect(thandi).toBeDefined();
-    expect(thandi?.bib).toBe("11");
-    expect(thandi?.best5k).toBe("22:15");
+    expect(profiles.find((p) => p.name === "Asemahle Nkwali")?.bib).toBe("4");
+    // Invented demo athletes are not offered, and no PIN is shipped in the app.
+    expect(profiles.some((p) => p.name === "Sipho Dlamini" || p.name === "Thandi Mokoena")).toBe(false);
+    expect(profiles.every((p) => !p.pin)).toBe(true);
   });
 
-  it("handles quick sign-in and sets active athlete", () => {
+  it("first sign-in on a phone sets the PIN; it is then required", async () => {
     expect(getCurrentAthlete()).toBeNull();
-    const res = quickSignIn("profile-sipho-dlamini", "1212");
-    expect(res.ok).toBe(true);
-    expect(res.profile?.name).toBe("Sipho Dlamini");
-
-    const active = getCurrentAthlete();
-    expect(active?.name).toBe("Sipho Dlamini");
-    expect(active?.bib).toBe("12");
-  });
-
-  it("rejects sign-in with incorrect PIN", () => {
-    const res = quickSignIn("profile-sipho-dlamini", "9999");
-    expect(res.ok).toBe(false);
-    expect(res.message).toContain("Incorrect PIN");
+    expect((await quickSignIn("profile-asemahle-nkwali", "")).ok).toBe(false); // empty PIN never works
+    const first = await quickSignIn("profile-asemahle-nkwali", "4821");
+    expect(first.ok).toBe(true);
+    expect(first.created).toBe(true);
+    expect(getCurrentAthlete()?.name).toBe("Asemahle Nkwali");
+    expect(JSON.stringify(localStorage)).not.toContain("4821"); // only a hash is stored
+    logoutAthlete();
+    const wrong = await quickSignIn("profile-asemahle-nkwali", "9999");
+    expect(wrong.ok).toBe(false);
+    expect(wrong.message).toContain("Incorrect PIN");
     expect(getCurrentAthlete()).toBeNull();
+    expect((await quickSignIn("profile-asemahle-nkwali", "4821")).ok).toBe(true);
   });
 
   it("creates a new athlete profile and assigns bib", async () => {
@@ -78,16 +71,16 @@ describe("Athlete Authentication & Profile Management", () => {
     expect(list.some((p) => p.name === "Mandla Khanyile")).toBe(true);
   });
 
-  it("logs out active athlete cleanly", () => {
-    quickSignIn("profile-thandi-mokoena");
-    expect(getCurrentAthlete()?.name).toBe("Thandi Mokoena");
+  it("logs out active athlete cleanly", async () => {
+    await quickSignIn("profile-george-mmonwa", "5566");
+    expect(getCurrentAthlete()?.name).toBe("George Mmonwa");
 
     logoutAthlete();
     expect(getCurrentAthlete()).toBeNull();
   });
 
   it("processes private coach query for signed-in athlete", async () => {
-    const sipho = listClubProfiles().find((p) => p.name === "Sipho Dlamini");
+    const sipho = listClubProfiles().find((p) => p.name === "George Mmonwa");
     expect(sipho).toBeDefined();
 
     const reply = await processCoachQuery("What are my current personal bests and shoes?", {
@@ -96,10 +89,8 @@ describe("Athlete Authentication & Profile Management", () => {
       athlete: sipho,
     });
 
-    expect(reply.text).toContain("Sanibonani Sipho Dlamini");
-    expect(reply.text).toContain("19:35");
-    expect(reply.text).toContain("41:10");
-    expect(reply.text).toContain("Puma Deviate Nitro");
+    expect(reply.text).toContain("George Mmonwa");
+    expect(reply.text).toContain(sipho!.shoeModel ?? "");
     expect(reply.text).toContain("The Resident & The Gruvs");
   });
 

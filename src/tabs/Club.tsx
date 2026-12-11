@@ -2,8 +2,32 @@ import { useEffect, useState } from "react";
 import type { Notice } from "../lib/live";
 import type { Prefs } from "../lib/prefs";
 import { saveConfig, type Config } from "../lib/store";
-import { loadSupabaseConfig, saveSupabaseConfig, testSupabaseConnection } from "../lib/supabase";
-import Appearance, { SoundSettings, AICoachSettings } from "./Appearance";
+import { getCoachStatus, loadSupabaseConfig, saveSupabaseConfig, sendCoachSignInLink, signOutCoach, testSupabaseConnection, type CoachStatus } from "../lib/supabase";
+
+/** Coach sign-in for the club database: an emailed link, no password. */
+function CoachSignIn() {
+  const [st, setSt] = useState<CoachStatus | null>(null), [email, setEmail] = useState(""), [m, setM] = useState("");
+  const refresh = () => getCoachStatus().then(setSt).catch(() => setSt({ signedIn: false, isCoach: false }));
+  useEffect(() => { refresh(); }, []);
+  if (!loadSupabaseConfig().url) return null;
+  return (
+    <div style={{ marginTop: 16 }}>
+      <h3>Coach sign-in (club database)</h3>
+      {st?.signedIn ? (
+        <p>Signed in as {st.email}. {st.isCoach ? "Coach access is on." : "This account is not a coach yet, so club data stays read-only."}{" "}
+          <button className="ipac-btn ipac-btn-quiet" onClick={() => signOutCoach().then(refresh)}>Sign out</button></p>
+      ) : (
+        <div className="ipac-form">
+          <input aria-label="Coach email" type="email" placeholder="Coach email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <button className="ipac-btn ipac-btn-primary" onClick={() => sendCoachSignInLink(email).then((r) => setM(r.message))}>Email me a sign-in link</button>
+        </div>
+      )}
+      {m && <p role="status" className="ipac-hint">{m}</p>}
+      <p className="ipac-hint">Only signed-in coaches can change club data in the database. Phones keep working without it.</p>
+    </div>
+  );
+}
+import Appearance, { SoundSettings, AICoachSettings, SimpleModeSettings } from "./Appearance";
 import ClubAdmin, { type PublishState } from "./ClubAdmin";
 import type { ClubData } from "../lib/club";
 
@@ -23,6 +47,7 @@ export default function Club({ cfg, setCfg, notices, prefs, setPrefs, club, setC
     <>
     <Appearance prefs={prefs} setPrefs={setPrefs} />
     <SoundSettings prefs={prefs} setPrefs={setPrefs} />
+    <SimpleModeSettings prefs={prefs} setPrefs={setPrefs} />
     <AICoachSettings prefs={prefs} setPrefs={setPrefs} />
     <section className="ipac-card">
       <div className="ipac-api-status-banner" style={{
@@ -135,6 +160,7 @@ export default function Club({ cfg, setCfg, notices, prefs, setPrefs, club, setC
         </div>
         {sbMsg && <p role="status" className="ipac-hint" style={{ marginTop: "8px", color: sbMsg.includes("Connected") ? "var(--neon-green, #39d353)" : undefined }}>{sbMsg}</p>}
       </div>
+      <CoachSignIn />
     </section>
     <ClubAdmin club={club} setClub={setClub} cfg={cfg} publish={publish} publishNow={publishNow} />
     </>

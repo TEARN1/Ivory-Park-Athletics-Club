@@ -4056,3 +4056,11 @@ body.has-fullscreen-map .ipac-main {
   font-size: 1.4rem;
   line-height: 1;
 }
+
+/* Race-day: header buttons big enough to hit with a thumb in a hurry (at least 40 px). */
+.ipac-head .ipac-themebtn { min-width: 40px !important; min-height: 40px !important; }
+/* "More" sections: a clear, full-width tap target. */
+.ipac-more > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.ipac-more > summary::-webkit-details-marker { display: none; }
+.ipac-more > summary::after { content: " ▾"; }
+.ipac-more[open] > summary::after { content: " ▴"; }

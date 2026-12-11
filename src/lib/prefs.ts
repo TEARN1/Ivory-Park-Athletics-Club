@@ -29,7 +29,7 @@ export interface SoundPrefs {
 }
 export const COUNTDOWNS = [0, 3, 5, 10], TIME_CALLS = [0, 1, 2, 5, 10], QUIET_AFTER = [0, 10, 20, 30, 60], SAFETY_PACES = [600, 720, 900, 1200];
 export const defaultSound = (): SoundPrefs => ({ countdownSec: 5, beeps: true, voice: true, finishes: true, laps: true, timeCallMin: 5, quietAfterMin: 0, safetyPaceSec: 720 });
-export interface Prefs { mode: Mode; palette: Palette; distances: number[]; sound: SoundPrefs; headerSize?: HeaderSize; enableAICoach?: boolean }
+export interface Prefs { mode: Mode; palette: Palette; distances: number[]; sound: SoundPrefs; headerSize?: HeaderSize; enableAICoach?: boolean; simpleMode?: boolean }
 
 export const PALETTES: { id: Palette; name: string; a: string; b: string }[] = [
   { id: "club", name: "Club (Royal Navy & Scarlet)", a: "#2a3090", b: "#e81820" },
@@ -66,6 +66,7 @@ export const cleanPrefs = (raw: Partial<Prefs> | undefined): Prefs => {
     distances: Array.isArray(raw?.distances) && raw!.distances.length && raw!.distances.every((n) => typeof n === "number" && n >= 0.1 && n <= 100) ? raw!.distances.slice(0, 8) : d.distances,
     headerSize: (["compact", "standard", "large"] as const).includes(raw?.headerSize as any) ? raw!.headerSize : "compact",
     enableAICoach: typeof raw?.enableAICoach === "boolean" ? raw.enableAICoach : true,
+    ...(raw?.simpleMode === true ? { simpleMode: true } : {}),
   };
 };
 export function applyPrefs(p: Prefs, root: HTMLElement = document.documentElement) {

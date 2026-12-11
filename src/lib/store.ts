@@ -20,8 +20,20 @@ export async function kvSet(key: string, value: unknown): Promise<void> {
     await new Promise<void>((res, rej) => { const t = db.transaction(STORE, "readwrite"); t.objectStore(STORE).put(value, key); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
   } catch { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ } }
 }
-export const loadSession = () => kvGet<Session>("current");
-export const saveSession = (s: Session) => kvSet("current", s);
+/** The running session is also mirrored to localStorage at once, so a phone that dies or locks mid-race loses nothing. */
+export const loadSession = async () => {
+  const db = await kvGet<Session>("current");
+  let mirror: Session | undefined;
+  try { const raw = localStorage.getItem("ipac-current-mirror"); mirror = raw ? JSON.parse(raw) : undefined; } catch { /* ignore */ }
+  if (!mirror) return db;
+  if (!db || db.id !== mirror.id) return mirror.id && (!db || (mirror.startedAt ?? 0) >= (db.startedAt ?? 0)) ? mirror : db;
+  // Same session: keep whichever saw more finish taps, with the GPS tracks from IndexedDB.
+  return Object.keys(mirror.finishes ?? {}).length > Object.keys(db.finishes ?? {}).length ? { ...mirror, tracks: db.tracks } : db;
+};
+export const saveSession = (s: Session) => {
+  try { localStorage.setItem("ipac-current-mirror", JSON.stringify({ ...s, tracks: undefined })); } catch { /* storage full: IndexedDB still has it */ }
+  return kvSet("current", s);
+};
 
 export interface Config { serverUrl: string; token: string; router?: string }
 /** Built-in server address. "same-origin" means the server sits behind the same address as the app (the droplet set-up). */
