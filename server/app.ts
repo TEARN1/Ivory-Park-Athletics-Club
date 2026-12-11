@@ -295,7 +295,11 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
       if (dev) room.claims.set(c.runnerId, dev);
     }
     room.clients.add(c); send(ws, roomState(room)); broadcast(room, roomState(room));
+    let windowStart = Date.now(), inWindow = 0;
     ws.on("message", (raw) => {
+      // At most 20 messages a second from one phone; a phone that floods the room is disconnected.
+      if (Date.now() - windowStart > 1000) { windowStart = Date.now(); inWindow = 0; }
+      if (++inWindow > 20) { ws.close(1008, "too many messages"); return; }
       let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
       const now = Date.now();
       if (m.type === "release" && c.coach && typeof m.runnerId === "string") { room.claims.delete(m.runnerId); return; }
