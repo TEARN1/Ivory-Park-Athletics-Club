@@ -24,7 +24,7 @@ export function createWelcomeMessage(athlete?: AthleteProfile | null): CoachMess
   return {
     id: "intro-guest",
     role: "coach",
-    text: `Sanibonani! Head Coach and Founder here. Whether you want to talk about how your training is feeling, analyze our past finishing times and pace trends, set morning alarms, or schedule our next Highveld session, I am right here with you. What is on your mind?`,
+    text: `Sanibonani! I am the club's AI coach (a computer, not a person). Whether you want to talk about how your training is feeling, analyze our past finishing times and pace trends, set morning alarms, or schedule our next Highveld session, I am right here with you. What is on your mind?`,
     timestamp,
   };
 }

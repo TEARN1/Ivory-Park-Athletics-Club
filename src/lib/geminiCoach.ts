@@ -1318,7 +1318,7 @@ export async function processCoachQuery(
   const currentAthlete = context.athlete || null;
   const currentShare = getProfileAiShare(currentAthlete);
 
-  // Check fair-share daily quota. If exhausted for this athlete, cleanly route to Highveld Local Engine
+  // Check fair-share daily quota. If exhausted for this athlete, cleanly route to Offline coach
   if (!currentShare.unlimited && currentShare.remaining <= 0) {
     const localRes = processLocalCoachQuery(
       query,
@@ -1330,13 +1330,13 @@ export async function processCoachQuery(
       performanceInsights
     );
 
-    const shareNotice = `[Highveld Fair Share Notice] You have completed your daily club cloud AI share of ${currentShare.dailyLimit} inquiries for today. Switched to Highveld Local Engine so other squad members receive their fair share. Your quota resets tomorrow at midnight!\n\n`;
+    const shareNotice = `[Highveld Fair Share Notice] You have completed your daily club cloud AI share of ${currentShare.dailyLimit} inquiries for today. Switched to Offline coach so other squad members receive their fair share. Your quota resets tomorrow at midnight!\n\n`;
 
     return {
       ...localRes,
       text: shareNotice + localRes.text,
       source: "local",
-      modelUsed: "Highveld Local Engine (Fair Share Allocated)",
+      modelUsed: "Offline coach (Fair Share Allocated)",
       quotaShare: currentShare,
     };
   }
@@ -1397,7 +1397,7 @@ export async function processCoachQuery(
           })()
         : "";
 
-      const rawSystemPrompt = `You are the Head Coach and Founder of Ivory Park Athletics Club (IPAC) in Midrand, South Africa.
+      const rawSystemPrompt = `You are the AI coach of Ivory Park Athletics Club (IPAC) in Midrand, South Africa. You are an AI helper for the club's real coaches, not a person.
 You speak warmly, authentically, and conversationally like a dedicated, wise South African running coach.
 ${activeUserDesc}
 ${profilePersonalStats}
@@ -1409,7 +1409,8 @@ Athlete profiles and PBs:
 ${performanceInsights.runnerProfiles.map((p) => `- ${p.name}: ${p.pbs.join(", ")}; Recent: ${p.recentFinish || "Active"}; Trend: ${p.paceTrend}${p.shoeWarning ? "; Warning: " + p.shoeWarning : ""}`).join("\n")}
 
 Guidelines:
-- Talk like a real, caring coach and founder, NOT like an AI assistant.
+- Talk warmly like a caring running coach, but never claim to be a human or the club's real head coach; if asked, say you are an AI.
+- Many athletes are children. For injury, pain, dizziness, chest pain or anything medical, tell them to stop and speak to their coach, a parent or a doctor; never diagnose.
 - NEVER list out your capabilities or tools unless the user specifically asks "what can you do?".
 - Maintain smooth, continuous conversational flow from previous messages in this chat.
 - When the user chats casually ("I wanna talk", "hey coach", "how are you"), engage warmly, ask about their legs, breathing, training, or recovery.
@@ -1552,7 +1553,7 @@ Guidelines:
   return {
     ...localRes,
     source: "local",
-    modelUsed: "Highveld Local Engine",
+    modelUsed: "Offline coach",
     cloudError: cloudErrorNotice,
     quotaShare: currentShare,
   };
@@ -1604,7 +1605,7 @@ function processLocalCoachQuery(
     return {
       id: timeId,
       role: "coach",
-      text: "I am the Head Coach and Founder AI for Ivory Park Athletics Club in Midrand. I help you and our squad track training times, manage Highveld routes, analyze pace drops and PBs, triage injuries, and schedule club sessions. I run either connected live to Google Gemini Flash or via our high-speed local Highveld intelligence engine.",
+      text: "I am the AI coach for Ivory Park Athletics Club in Midrand: a computer helper, not a person. I help you and our squad track training times, manage Highveld routes, analyze pace drops and PBs, triage injuries, and schedule club sessions. I run either connected live to Google Gemini Flash or via our high-speed local Highveld intelligence engine.",
       timestamp,
     };
   }
@@ -1717,7 +1718,7 @@ function processLocalCoachQuery(
     return {
       id: timeId,
       role: "coach",
-      text: `Ivory Park Athletics Club supports biometric athlete identification across the app:\n\n1. 1-Touch Sign In: Tap the Profile pill in the top header and choose "Touch Fingerprint / Face" to verify your identity instantly via hardware WebAuthn passkeys with zero PIN entry.\n2. Start-Line Biometric Check-In: On the Today tab, tap "Biometric 1-Touch Check-In" to enter today's training run with your fingerprint.\n3. Finish Line Biometric Tap: In Run & HUD, timekeepers can tap "Biometric Finish" to log finish times automatically.\n4. Privacy: your fingerprint or face never leaves your phone. The club does not take or keep face photos. No fingerprint reader? Use your PIN.`,
+      text: `Ivory Park Athletics Club supports biometric athlete identification across the app:\n\n1. 1-Touch Sign In: Tap the Profile pill in the top header and choose "Touch Fingerprint / Face" to verify your identity instantly via hardware WebAuthn passkeys with zero PIN entry.\n2. Start-Line Biometric Check-In: On the Today tab, tap "Fingerprint check-in" to enter today's training run with your fingerprint.\n3. Finish Line Biometric Tap: In Run, timekeepers can tap "Biometric Finish" to log finish times automatically.\n4. Privacy: your fingerprint or face never leaves your phone. The club does not take or keep face photos. No fingerprint reader? Use your PIN.`,
       timestamp,
     };
   }

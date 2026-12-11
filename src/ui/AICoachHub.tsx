@@ -1232,18 +1232,18 @@ export default function AICoachHub({
     ? "#10b981"
     : "#38bdf8";
   const statusBadgeText = isShareExhausted
-    ? "Highveld Local Engine (Daily Share Used)"
+    ? "Offline coach (Daily Share Used)"
     : apiKey && lastCloudError
     ? "Cloud API Notice (Local Fallback Active)"
     : apiKey && isCustomGateway
     ? "Live Cloud AI (Club Gateway Active)"
     : apiKey
     ? "Live Cloud AI (Gemini Flash Active)"
-    : "Highveld Local Engine (Offline Ready)";
+    : "Offline coach (Offline Ready)";
 
   return (
     <div className="ipac-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="ipac-sheet ipac-coach-hub-sheet" role="dialog" aria-modal="true" aria-label="AI Head Coach and Founder Hub">
+      <div className="ipac-sheet ipac-coach-hub-sheet" role="dialog" aria-modal="true" aria-label="AI coach">
         {/* Header */}
         <div className="ipac-coach-header">
           <div className="ipac-coach-title-wrap">
@@ -1254,9 +1254,9 @@ export default function AICoachHub({
               />
               <span>{statusBadgeText}</span>
             </div>
-            <h2>Head Coach &amp; Founder</h2>
+            <h2>AI Coach</h2>
             <p className="ipac-hint" style={{ margin: 0 }}>
-              Ivory Park Athletics Club • Autonomous Squad Management
+              Ivory Park Athletics Club • Club team
             </p>
             {currentAthlete ? (
               <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
@@ -1593,7 +1593,7 @@ export default function AICoachHub({
                 <div>
                   <b>Connection Status:</b>{" "}
                   <span style={{ color: apiKey ? "#10b981" : "#38bdf8" }}>
-                    {apiKey ? (isCustomGateway ? "Connected via Club AI Gateway" : "Connected via Club Gemini Flash") : "Highveld Local Engine (No Cloud Key Configured)"}
+                    {apiKey ? (isCustomGateway ? "Connected via Club AI Gateway" : "Connected via Club Gemini Flash") : "Offline coach (No Cloud Key Configured)"}
                   </span>
                 </div>
                 <div style={{ color: "#94a3b8", marginTop: "2px" }}>
@@ -1855,7 +1855,7 @@ export default function AICoachHub({
               <span style={{ fontWeight: 700, color: "#f59e0b" }}>Cloud API Notice:</span>{" "}
               <span style={{ color: "#cbd5e1" }}>{lastCloudError}</span>
               <span style={{ color: "#94a3b8", display: "block", fontSize: "0.72rem" }}>
-                Operating on Highveld Local Engine. Check or re-test key in API Key settings if needed.
+                Operating on Offline coach. Check or re-test key in API Key settings if needed.
               </span>
             </div>
             <button
@@ -1893,7 +1893,7 @@ export default function AICoachHub({
             >
               <div className="ipac-coach-msg-header">
                 <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <b>{m.role === "coach" ? "Head Coach & Founder" : "You"}</b>
+                  <b>{m.role === "coach" ? "AI Coach" : "You"}</b>
                   {m.role === "coach" && (
                     <span
                       style={{
@@ -1906,7 +1906,7 @@ export default function AICoachHub({
                         border: `1px solid ${m.source === "cloud" ? "rgba(16, 185, 129, 0.3)" : "rgba(56, 189, 248, 0.3)"}`,
                       }}
                     >
-                      {m.source === "cloud" ? (m.modelUsed || "Gemini Flash") : "Highveld Local Engine"}
+                      {m.source === "cloud" ? (m.modelUsed || "Gemini Flash") : "Offline coach"}
                     </span>
                   )}
                 </div>
@@ -1958,7 +1958,7 @@ export default function AICoachHub({
           {loading && (
             <div className="ipac-coach-msg ipac-coach-msg-coach">
               <div className="ipac-coach-msg-header">
-                <b>Head Coach & Founder</b>
+                <b>AI Coach</b>
               </div>
               <div className="ipac-coach-msg-body ipac-coach-thinking">
                 Consulting training log and executing command...

@@ -189,7 +189,7 @@ export default function AthleteProfileModal({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <h2 style={{ margin: 0, fontSize: "1.25rem", fontWeight: 800 }}>Athlete Biometrics &amp; Profile</h2>
+              <h2 style={{ margin: 0, fontSize: "1.25rem", fontWeight: 800 }}>Profile and sign-in</h2>
               <span
                 style={{
                   fontSize: "0.72rem",
@@ -298,7 +298,7 @@ export default function AthleteProfileModal({
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 4.07 9m5.936 8.528A13.96 13.96 0 0 1 6 11" />
                   </svg>
-                  <strong style={{ fontSize: "0.98rem", color: "#f8fafc" }}>1-Touch Biometric Athlete Identification</strong>
+                  <strong style={{ fontSize: "0.98rem", color: "#f8fafc" }}>Sign in with fingerprint</strong>
                 </div>
                 <span style={{ fontSize: "0.72rem", background: "rgba(56, 189, 248, 0.2)", color: "#38bdf8", padding: "2px 8px", borderRadius: "10px", fontWeight: 700 }}>
                   WebAuthn Active
@@ -634,7 +634,7 @@ export default function AthleteProfileModal({
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3" />
                   </svg>
-                  <strong style={{ fontSize: "0.92rem" }}>Athlete Biometrics &amp; Passkeys</strong>
+                  <strong style={{ fontSize: "0.92rem" }}>Fingerprint sign-in</strong>
                 </div>
                 <span
                   style={{

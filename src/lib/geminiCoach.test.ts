@@ -545,7 +545,7 @@ describe("geminiCoach engine", () => {
         schedule: loadClubSchedule(),
         roleMode: "coach",
       });
-      expect(res.text).toContain("Head Coach and Founder AI for Ivory Park Athletics Club");
+      expect(res.text).toContain("AI coach for Ivory Park Athletics Club in Midrand: a computer helper, not a person");
     });
 
     it("responds to 'help' or 'what can you do' with squad capabilities", async () => {
@@ -600,7 +600,7 @@ describe("geminiCoach engine", () => {
           roleMode: "coach",
         });
         expect(res.source).toBe("local");
-        expect(res.modelUsed).toBe("Highveld Local Engine");
+        expect(res.modelUsed).toBe("Offline coach");
         expect(res.cloudError).toBe("Network connection lost");
         expect(res.text).toContain("Siyavuya Thomas is The Original Coach and Founder");
       } finally {

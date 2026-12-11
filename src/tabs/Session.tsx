@@ -42,8 +42,12 @@ function Setup({ s, act, pending, serverOn, distances, joinSlot, members, onSave
   return (
     <>
       <TypeCard s={s} act={act} distances={distances} />
-      <GroupsCard s={s} act={act} />
-      {(s.mode ?? "race") === "race" && <HandicapCard s={s} act={act} members={members} />}
+      <details className="ipac-more">
+        <summary className="ipac-btn ipac-btn-quiet ipac-btn-wide">More options: pace groups, handicap start, joining by phone</summary>
+        <GroupsCard s={s} act={act} />
+        {(s.mode ?? "race") === "race" && <HandicapCard s={s} act={act} members={members} />}
+        {joinSlot}
+      </details>
       {members.some((m) => m.bib) && <BibScanner onBib={(b) => {
         const m = members.find((x) => x.active && x.bib === b);
         if (!m) return `No active club runner has bib ${b}`;
@@ -51,8 +55,7 @@ function Setup({ s, act, pending, serverOn, distances, joinSlot, members, onSave
         try { const next = checkIn(s, m, b); act(() => next); return `${m.name} (bib ${b}) checked in`; } catch (e) { return (e as Error).message; }
       }} />}
 
-      {joinSlot}
-
+      
       <section className="ipac-card">
         <h2>Who is running? <span className="ipac-count">{n}</span></h2>
         <p className="ipac-hint" style={{ margin: "4px 0 10px" }}>
@@ -174,7 +177,7 @@ function RunnerHud({
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: "IPAC AMOLED HUD Running Clock",
+          title: "Big running clock",
           artist: "Ivory Park AC",
           album: "In-Run Lap Timing",
         });
@@ -203,7 +206,7 @@ function RunnerHud({
   return (
     <div className="ipac-hud-overlay" role="dialog" aria-modal="true" aria-label="Runner Heads-Up Display">
       <div className="ipac-hud-header">
-        <span className="ipac-hud-badge">AMOLED RUNNER HUD · ZERO-DATA</span>
+        <span className="ipac-hud-badge">BIG CLOCK</span>
         <button type="button" className="ipac-hud-close" onClick={onExit} aria-label="Exit HUD mode">
           Standard View (Exit)
         </button>
@@ -290,9 +293,11 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
         <div className="ipac-clock" role="timer">{S.fmtTime(now - s.startedAt!)}</div>
         <div className="ipac-prog" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={rows.length} aria-label="Runners home"><span style={{ width: `${(rows.length / total) * 100}%` }} /></div>
         <div className="ipac-clockfoot"><span>{rows.length} of {total} home</span><span>Median pace {S.fmtPace(median)}</span></div>
-        <div className="ipac-row2" style={{ marginTop: "12px", gap: "8px" }}>
+        <details className="ipac-more" style={{ marginTop: "12px" }}>
+        <summary className="ipac-btn ipac-btn-quiet">More</summary>
+        <div className="ipac-row2" style={{ marginTop: "8px", gap: "8px" }}>
           <button type="button" className="ipac-btn ipac-btn-outline" onClick={() => setShowHud(true)}>
-            AMOLED HUD Mode
+            Big clock (dark screen)
           </button>
           <div style={{ display: "flex", gap: "6px" }}>
             <button type="button" className="ipac-btn ipac-btn-quiet" title="Track Starter Horn" onClick={() => playStarterHorn()}>
@@ -303,6 +308,7 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
             </button>
           </div>
         </div>
+        </details>
       </section>
 
       {showHud && (
@@ -426,7 +432,7 @@ function Done({ s, act, onNew, logo, toast, members, history = [] }: SessionProp
         {s.mode !== "reps" && <button className="ipac-btn ipac-btn-outline" onClick={share} disabled={!rows.length || busy}>{busy ? "Making image…" : "Share results image"}</button>}
         <div className="ipac-row2">
           <button type="button" className="ipac-btn ipac-btn-outline" onClick={copySms} disabled={!rows.length}>
-            {copiedSms ? "SMS Text Copied" : "Copy Zero-Data SMS"}
+            {copiedSms ? "Copied" : "Copy results as SMS text"}
           </button>
           <button type="button" className="ipac-btn ipac-btn-outline" onClick={() => download(`ipac-cga-asa-${s.date}.csv`, cgaAsaSanctionCsv(s, members))} disabled={!rows.length}>
             CGA/ASA Sanction CSV
@@ -638,7 +644,7 @@ function BibKeypad({ s, act, toast, announce }: Pick<SessionProps, "s" | "act" |
   return (
     <div className="ipac-card" style={{ padding: "12px", margin: "12px 0" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-        <h3 style={{ margin: 0, fontSize: "0.95rem" }}>Rapid-Tap Bib Finish</h3>
+        <h3 style={{ margin: 0, fontSize: "0.95rem" }}>Finish by bib</h3>
         <div style={{ display: "flex", gap: "6px" }}>
           <button
             type="button"
@@ -650,7 +656,7 @@ function BibKeypad({ s, act, toast, announce }: Pick<SessionProps, "s" | "act" |
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3" />
             </svg>
-            <span>Biometric Finish</span>
+            <span>Fingerprint finish</span>
           </button>
           <button
             type="button"
@@ -658,7 +664,7 @@ function BibKeypad({ s, act, toast, announce }: Pick<SessionProps, "s" | "act" |
             onClick={() => setShowNumpad((v) => !v)}
             style={{ fontSize: "0.85rem", padding: "4px 8px" }}
           >
-            {showNumpad ? "Hide Keypad" : "Show 0-9 Keypad"}
+            {showNumpad ? "Hide keypad" : "Keypad"}
           </button>
         </div>
       </div>

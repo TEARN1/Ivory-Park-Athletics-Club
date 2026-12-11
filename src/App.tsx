@@ -44,9 +44,9 @@ type RoleMode = "athlete" | "coach";
 
 const NAV_ATHLETE: [Tab, string][] = [
   ["today", "Today"],
-  ["session", "Run & HUD"],
+  ["session", "Run"],
   ["map", "Map"],
-  ["dispatch", "Team Hub"],
+  ["dispatch", "Team"],
 ];
 
 const NAV_COACH: [Tab, string][] = [
@@ -54,7 +54,7 @@ const NAV_COACH: [Tab, string][] = [
   ["session", "Session"],
   ["runners", "Runners"],
   ["map", "Map"],
-  ["dispatch", "Team Hub"],
+  ["dispatch", "Team"],
   ["club", "Club"],
 ];
 
@@ -374,8 +374,8 @@ export default function App() {
               type="button"
               className="ipac-themebtn ipac-coach-head-btn"
               style={{ fontWeight: 800, fontSize: "0.76rem", color: "#38bdf8", border: "1px solid rgba(56, 189, 248, 0.45)", borderRadius: "8px", padding: "0 8px" }}
-              aria-label="Open Head Coach and Founder"
-              title="Head Coach & Founder AI Hub"
+              aria-label="Open the AI coach"
+              title="AI coach"
               onClick={() => setShowAICoach(true)}
             >
               <span className="ipac-coach-head-full">AI Coach</span>
