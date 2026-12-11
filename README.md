@@ -30,6 +30,10 @@ node scripts/track-mode-smoke.cjs             # learn a track, automatic laps, b
 In the app: Club tab → enter the server address and (coaches only) the token.
 
 Server environment: `COACH_TOKEN` (required for sync, guest list, notices and for opening rooms), `GEMINI_API_KEY` (AI coach), `GEMINI_MODELS`, `PORT`, `DATA_FILE`, `ALLOWED_ORIGIN`.
+
+`COACH_TOKENS="Sipho:secret-1,Thandi:secret-2"` gives each coach their own token (at least 8 characters). To remove one coach, delete their entry and restart; the others keep working. `GET /audit` (coach only) shows which coach changed what.
+
+**Backups:** a coach's phone sends a full copy of the club to the server a minute after changes, and to the `ipac_backups` table when a coach is signed in to Supabase. Club → Club tools → Restore from server backup puts it on a new phone. If the free server restarts and forgets its data, the coach's phone puts parent links and the backup back the next time it opens.
 Browsers only allow GPS and install on HTTPS, so host the client and server behind HTTPS (a `wss://` address is used automatically).
 
 ## GPS accuracy (read this before promising anything)
