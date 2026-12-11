@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import logo from "./assets/logo.jpg";
 import { assignBibs, closeProgram, fetchJoiners, parseJoinParams, qrSvg } from "./lib/join";
 import { useLive, wsUrl, type LiveJoin, type Notice } from "./lib/live";
@@ -26,7 +26,8 @@ import Today from "./tabs/Today";
 import Demo from "./tabs/Demo";
 import TeamDispatch from "./tabs/TeamDispatch";
 import TourGuide from "./ui/TourGuide";
-import AICoachHub from "./ui/AICoachHub";
+// The AI coach is big: load it only when someone opens it, so the app starts fast on cheap phones.
+const AICoachHub = lazy(() => import("./ui/AICoachHub"));
 import AthleteProfileModal from "./ui/AthleteProfileModal";
 import HeaderMenu from "./ui/HeaderMenu";
 import { getCurrentAthlete, type AthleteProfile } from "./lib/auth";
@@ -727,6 +728,7 @@ export default function App() {
       )}
 
       {showAICoach && prefs.enableAICoach !== false && (
+        <Suspense fallback={<div className="ipac-toast" role="status">Opening the coach…</div>}>
         <AICoachHub
           onClose={() => setShowAICoach(false)}
           onRemoveAICoach={() => {
@@ -746,6 +748,7 @@ export default function App() {
           onNavigateTab={(t) => go(t)}
           showToast={showToast}
         />
+        </Suspense>
       )}
 
       {showAthleteProfileModal && (

@@ -1,0 +1,35 @@
+name: Nightly Supabase backup
+
+# Needs one repository secret: SUPABASE_DB_URL (Supabase > Project Settings > Database > Connection string, URI).
+# Backups are kept as private workflow artifacts for 30 days. Without the secret the job skips itself.
+on:
+  schedule:
+    - cron: "0 0 * * *" # 02:00 in South Africa
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secret
+        id: check
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: echo "ok=$([ -n "$DB" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Install Postgres tools
+        if: steps.check.outputs.ok == 'yes'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Dump IPAC tables
+        if: steps.check.outputs.ok == 'yes'
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: pg_dump "$DB" --no-owner --no-privileges --table='public.ipac_*' -f "ipac-$(date -u +%F).sql"
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.ok == 'yes'
+        with:
+          name: ipac-backup
+          path: ipac-*.sql
+          retention-days: 30

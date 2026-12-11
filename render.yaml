@@ -12,5 +12,7 @@ services:
         generateValue: true        # read it in the Render dashboard, then enter it in the app's Club tab (coaches only)
       - key: ALLOWED_ORIGIN
         sync: false                # your client address, e.g. https://ivory-park-athletics-club.vercel.app
+      - key: GEMINI_API_KEY
+        sync: false                # AI coach key from https://aistudio.google.com/apikey (server only)
       - key: DATA_FILE
         value: /tmp/ipac-db.json   # free tier disk is wiped on restart/redeploy (see docs/deploy.md)

@@ -29,7 +29,7 @@ node scripts/track-mode-smoke.cjs             # learn a track, automatic laps, b
 ```
 In the app: Club tab → enter the server address and (coaches only) the token.
 
-Server environment: `COACH_TOKEN` (required for sync, guest list, notices and for opening rooms), `PORT`, `DATA_FILE`, `ALLOWED_ORIGIN`.
+Server environment: `COACH_TOKEN` (required for sync, guest list, notices and for opening rooms), `GEMINI_API_KEY` (AI coach), `GEMINI_MODELS`, `PORT`, `DATA_FILE`, `ALLOWED_ORIGIN`.
 Browsers only allow GPS and install on HTTPS, so host the client and server behind HTTPS (a `wss://` address is used automatically).
 
 ## GPS accuracy (read this before promising anything)
@@ -49,8 +49,40 @@ boards, tap as you pass each one; distance snaps to the board and splits between
 Hand-tapped times (Laps, Intervals, boards) show tenths; a tap is good to about 0.2 s.
 Centimetre accuracy needs RTK GNSS hardware with correction data (for example TrigNet); not built.
 
+## AI coach (Gemini)
+The coach chat uses Google Gemini **through the club server**, so the key never reaches phones.
+1. Get a free key at https://aistudio.google.com/apikey.
+2. Set `GEMINI_API_KEY` on the server (Render: Environment). Optional `GEMINI_MODELS` changes the models
+   (default: `gemini-flash-latest`, then `gemini-2.5-flash`, then `gemini-2.5-flash-lite`).
+3. Phones that have the server address pick it up by themselves. Nothing to paste on each phone.
+
+The server tries the next model when one is missing, retries when Google is busy, and allows 30 questions per
+phone per 10 minutes so one phone cannot use up the free quota. Google sees first name and initial only.
+With no key or no signal, the built-in offline coach answers instead.
+
+## Supabase (optional club database)
+Run `ipac_schema.sql`, then `supabase/ipac_security.sql`, in the Supabase SQL editor. The security rules:
+- the public can read notices, routes and training times only;
+- people's data needs a signed-in coach (`ipac_profiles.role = 'coach'` for that Supabase user) or the person themselves;
+- nobody can make themselves a coach; every change is written to `ipac_audit_log`;
+- `select ipac_erase_athlete('<uuid>')` deletes one person everywhere (POPIA request).
+
+The AI key is never stored in Supabase. Phones without a Supabase sign-in keep working from their own storage and the club server.
+Nightly backup: add the repository secret `SUPABASE_DB_URL`; the "Nightly Supabase backup" workflow keeps 30 days of dumps
+of the `ipac_*` tables as private workflow artifacts. Every push runs the tests and build ("Tests and build" workflow).
+
+## Privacy and safety
+- No face photos. Sign-in is a PIN or the phone's own fingerprint / face unlock (passkey); nothing biometric leaves the phone.
+- The live map never shows a runner within 200 m of where they started sharing (often home).
+- Under-18s need guardian consent. Club tab → Club tools has the privacy notice, delete-a-person and "Export everything".
+
+## Club tools (Club tab; most need the coach token)
+Fees (records only, WhatsApp reminders), kit and who has it, volunteer roster with open roles, monthly club challenge,
+Runner of the Month (attendance, not speed), "How are your legs?" check-ins that flag sore runners, season pace by month,
+sponsor numbers, printable bib sheets with QR codes. Results celebrate new personal bests.
+
 ## Known limits (be honest with athletes and coaches)
-- No permanent database (by choice): the coach's phone holds the club's data; the free server forgets on restart and the app republishes. Use Backup.
+- The coach's phone holds the club's data. The free server forgets on restart and the app republishes; Supabase is optional. Use Backup or Export everything.
 - Follow roads needs the routing service to be reachable (default routing.openstreetmap.de). Walk every route before using it.
 - Route loops are straight-line guides from the hub, **not snapped to roads** or checked for safety. No OpenStreetMap tiles or road routing yet.
 - Runner identity in a live room is chosen by the runner (practice, not secure). Only coaches (token) can open rooms.
