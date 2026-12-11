@@ -14,9 +14,9 @@ import {
   type ClubAiConfig,
 } from "./aiQuota";
 import { CoachAction, CoachStructuredReport, CoachMessage, SquadPerformanceInsight, executeCoachAction, generateGpxString } from "./geminiCoach";
-import { DEFAULT_IPAC_MEMBERS, DEFAULT_IPAC_HISTORY, getEffectiveMembers, getEffectiveHistory } from "./coachDemoData";
+import { DEFAULT_IPAC_MEMBERS, DEFAULT_IPAC_HISTORY, getEffectiveMembers, getEffectiveHistory, INVENTED_ATHLETES } from "./coachDemoData";
 
-export function processLocalCoachQuery(
+function rawLocalCoachQuery(
   query: string,
   context: {
     members?: Member[];
@@ -708,7 +708,7 @@ export function processLocalCoachQuery(
     return {
       id: timeId,
       role: "coach",
-      text: "Shoe wear inspection completed. Thabo Mokoena's Puma Velocity Nitro shoes show severe heel compression after 685 km. Check the detailed outsole audit card below:",
+      text: "Shoe wear inspection guide (example card, not a scan of your shoes). Most road shoes need replacing after 600 to 800 km, or sooner if the heel foam is creased or the outsole is worn through. Compare your shoes with the example below:",
       action,
       timestamp,
     };
@@ -807,7 +807,7 @@ export function processLocalCoachQuery(
     return {
       id: timeId,
       role: "coach",
-      text: "Readiness score calculated: 8.2 / 10 (Optimal). Your resting heart rate of 48 BPM indicates good parasympathetic recovery. Review your readiness breakdown below:",
+      text: "Here is an example readiness check (sample numbers, not measured from you). Log your own sleep, resting heart rate and soreness to get a real score:",
       action,
       timestamp,
     };
@@ -842,7 +842,7 @@ export function processLocalCoachQuery(
     return {
       id: timeId,
       role: "coach",
-      text: "Championship race projections calculated based on Sipho Dlamini's recent 19:35 5km PB, adjusted for Highveld thin air and course elevation profiles:",
+      text: "Championship race projections calculated from a 19:35 5km PB, adjusted for Highveld thin air and course elevation profiles. Give me your own 5 km time for your personal projections:",
       action,
       timestamp,
     };
@@ -1482,4 +1482,44 @@ export function parseActionFromText(query: string, text: string): CoachAction | 
     };
   }
   return undefined;
+}
+
+
+/** Names of the built-in example athletes, plus names the old canned answers used. */
+const EXAMPLE_NAMES = INVENTED_ATHLETES;
+const ABOUT_CLUB = /founder|founded|original coach|leadership|club history|who started|siyavuya|committee|chairperson/i;
+
+/** An honest answer built only from this club's real members and results. */
+export function realDataAnswer(members: Member[], history: Session[]): string {
+  const races = history.filter((h) => (h.mode ?? "race") === "race" && standings(h).length > 0).sort((a, b) => b.date.localeCompare(a.date));
+  if (!members.length && !races.length) return "Your club has no runners or results in the app yet, so I have nothing real to analyse. Add runners in the Runners tab and time a session, then ask me again.";
+  const parts: string[] = [];
+  if (races.length) {
+    const last = races[0], rows = standings(last);
+    parts.push(`Latest timed session: ${last.date}, ${last.distanceKm} km, ${rows.length} finishers.`);
+    rows.slice(0, 5).forEach((r) => parts.push(`${r.rank}. ${r.runner.name || "#" + r.runner.bib}: ${fmtTime(r.elapsedMs)} (${fmtPace(r.paceSecPerKm)})`));
+  } else parts.push(`You have ${members.length} runner${members.length === 1 ? "" : "s"} in the club but no timed results yet.`);
+  const pbs = members.map((m) => ({ m, pb: personalBests(memberResults(history, m.id)) })).filter((x) => x.pb.length).slice(0, 8);
+  if (pbs.length) { parts.push("", "Personal bests (PB):"); pbs.forEach(({ m, pb }) => parts.push(`${m.name}: ${pb.map((p) => `${p.distanceKm} km ${fmtTime(p.ms)}`).join(", ")}`)); }
+  parts.push("", "I only use results timed in this app. Ask about a runner by name for more.");
+  return parts.join("\n");
+}
+
+/** The offline coach, with a guard: it never presents example athletes as members of a real club. */
+export function processLocalCoachQuery(...args: Parameters<typeof rawLocalCoachQuery>): ReturnType<typeof rawLocalCoachQuery> {
+  const [query, context] = args, res = rawLocalCoachQuery(...args);
+  // Canned stories about the invented athletes are false even if a real runner shares the name, so they are always removed.
+  // The one exception is greeting the signed-in athlete by their own name.
+  const me = context.athlete?.name?.toLowerCase();
+  const fake = EXAMPLE_NAMES.filter((n) => n.toLowerCase() !== me && res.text.includes(n));
+  if (!fake.length || ABOUT_CLUB.test(query)) return res;
+  // Drop only the lines and sentences that talk about invented athletes; keep the useful rest (advice, maths, plans).
+  const asked = fake.find((n) => query.toLowerCase().includes(n.toLowerCase()) || query.toLowerCase().includes(n.split(" ")[0].toLowerCase()));
+  if (asked) return { ...res, text: `${asked} is not a runner in your club, so I have no results for them.\n\n${realDataAnswer(getEffectiveMembers(context.members), getEffectiveHistory(context.history))}`, report: undefined, action: undefined } as typeof res;
+  // Drop whole paragraphs (and numbered list items) that talk about invented athletes; keep the useful rest.
+  const kept = res.text.split(/\n\s*\n/).map((p) => p.split("\n").filter((l) => !fake.some((n) => l.includes(n))).join("\n")).filter((p) => p.trim() && !fake.some((n) => p.includes(n))).join("\n\n").trim();
+  const clean = (x: unknown) => !fake.some((n) => JSON.stringify(x ?? "").includes(n));
+  const items = res.report?.items.filter(clean), report = res.report && items?.length ? { ...res.report, items } : undefined, action = res.action && (clean(res.action) ? res.action : (JSON.parse(fake.reduce((j, n) => j.split(n).join(context.athlete?.name || "You"), JSON.stringify(res.action))) as typeof res.action));
+  if (kept.length >= 80 && !fake.some((n) => kept.includes(n))) return { ...res, text: kept, report, action } as typeof res;
+  return { ...res, text: realDataAnswer(getEffectiveMembers(context.members), getEffectiveHistory(context.history)), report, action } as typeof res;
 }

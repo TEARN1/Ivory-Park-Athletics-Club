@@ -469,12 +469,17 @@ export const DEFAULT_IPAC_HISTORY: Session[] = [
   },
 ];
 
+/** Placeholder athletes that were invented for demos. They are not IPAC members and are never shown as if they were. */
+export const INVENTED_ATHLETES = ["Sipho Dlamini", "Thandi Mokoena", "Sibusiso Molefe", "Lerato Khumalo", "Katlego Dlamini", "Thabo Mokoena"];
+const invented = (name: string) => INVENTED_ATHLETES.includes(name);
+
+/** The phone's own club list; if empty, the built-in authentic IPAC squad (never the invented placeholders). */
 export function getEffectiveMembers(members?: Member[]): Member[] {
   if (members && members.length > 0) return members;
-  return DEFAULT_IPAC_MEMBERS;
+  return DEFAULT_IPAC_MEMBERS.filter((m) => !invented(m.name));
 }
 
 export function getEffectiveHistory(history?: Session[]): Session[] {
   if (history && history.length > 0) return history;
-  return DEFAULT_IPAC_HISTORY;
+  return DEFAULT_IPAC_HISTORY.map((h) => ({ ...h, runners: h.runners.filter((r) => !invented(r.name ?? "")) }));
 }
