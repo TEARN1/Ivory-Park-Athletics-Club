@@ -48,3 +48,12 @@ describe("handicap finishes", () => {
     expect(S.finish(s, "a", 800_000).finishes.a).toBe(800_000);
   });
 });
+
+import { safetyAlerts } from "./workout";
+describe("handicap safety", () => {
+  it("does not raise an alarm for a runner who has not started yet", () => {
+    let s: S.Session = { ...H.planHandicap(base(), [fast, slow], 390), startedAt: 0 };
+    s = S.finish(s, "c", 600_000); s = S.finish(s, "b", 700_000); // slow (offset 150 s) and guest home
+    expect(safetyAlerts(s, 740_000).map((a) => a.runnerId)).toEqual([]); // fast starts at 750 s
+  });
+});
