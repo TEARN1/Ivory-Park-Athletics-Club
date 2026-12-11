@@ -104,6 +104,7 @@ describe("live relay", () => {
     b.ws.send(JSON.stringify({ type: "take" }));
     await until(() => b.msgs.at(-1)?.relay?.leadId === "b");
     a.ws.send(JSON.stringify({ type: "pos", lat: 1, lon: 1 })); // no longer lead: ignored
+    b.ws.send(JSON.stringify({ type: "pos", lat: -25.99, lon: 28 })); // start point stays private
     b.ws.send(JSON.stringify({ type: "pos", lat: -26, lon: 28 }));
     await until(() => a.msgs.at(-1)?.beacon?.runnerId === "b");
     expect(a.msgs.at(-1).beacon.lat).toBe(-26);
@@ -163,6 +164,10 @@ describe("club page and events", () => {
 describe("live map and shared timing", () => {
   it("shares every runner's position, and merges two timekeepers", async () => {
     const coach = await open("room=TIME1&token=secret"), tk2 = await open("room=TIME1&token=secret"), r = await open("room=TIME1&runner=7"), viewer = await open("room=TIME1&runner=8");
+    r.ws.send(JSON.stringify({ type: "pos", lat: -26.0001, lon: 28.2 })); // first fix: home, hidden
+    r.ws.send(JSON.stringify({ type: "pos", lat: -26.0002, lon: 28.2 })); // 11 m away: still hidden
+    r.ws.send(JSON.stringify({ type: "pos", lat: -26.01, lon: 28.2 })); // 1 km away: shown
+    await until(() => coach.msgs.at(-1)?.positions?.length === 1); expect(coach.msgs.at(-1).positions[0].lat).toBe(-26.01);
     r.ws.send(JSON.stringify({ type: "pos", lat: -26, lon: 28.2 })); viewer.ws.send(JSON.stringify({ type: "pos", lat: 999, lon: 0 }));
     await until(() => coach.msgs.at(-1)?.positions?.length === 1); expect(coach.msgs.at(-1).positions[0].runnerId).toBe("7");
     r.ws.send(JSON.stringify({ type: "timing", action: { type: "start" } }));          // runners cannot drive the clock

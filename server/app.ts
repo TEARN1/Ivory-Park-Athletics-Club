@@ -24,7 +24,15 @@ interface Db {
 }
 interface Client { ws: WebSocket; room: string; runnerId?: string; coach: boolean; deviceTag: string }
 interface Pos { runnerId: string; lat: number; lon: number; at: number }
-interface Room { relay: RelayState; startedAt?: number; clients: Set<Client>; beacon?: Pos; positions: Map<string, Pos>; timing: SharedTiming }
+interface Room { relay: RelayState; startedAt?: number; clients: Set<Client>; beacon?: Pos; positions: Map<string, Pos>; timing: SharedTiming; origins?: Map<string, Pos> }
+
+/** Runners stay hidden on the live map until they are this far from where they first shared GPS (often home). */
+export const PRIVACY_RADIUS_M = 200;
+const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const R = 6_371_000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
 interface Rsvp { deviceId: string; name: string; coming: boolean; at: number }
 
 const MAX_BODY = 1_000_000;
@@ -249,7 +257,12 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
       else if (m.type === "pass" && c.runnerId) room.relay = relayReduce(room.relay, { type: "pass", runnerId: c.runnerId });
       else if (m.type === "take" && c.runnerId) room.relay = relayReduce(room.relay, { type: "take", runnerId: c.runnerId, at: now });
       else if (m.type === "pos" && c.runnerId && Number.isFinite(m.lat) && Number.isFinite(m.lon) && Math.abs(m.lat) <= 90 && Math.abs(m.lon) <= 180) {
-        const p = { runnerId: c.runnerId, lat: m.lat, lon: m.lon, at: now }; room.positions.set(c.runnerId, p); if (room.relay.leadId === c.runnerId) room.beacon = p;
+        const p = { runnerId: c.runnerId, lat: m.lat, lon: m.lon, at: now };
+        room.origins ??= new Map();
+        const home = room.origins.get(c.runnerId);
+        if (!home) { room.origins.set(c.runnerId, p); return; }
+        if (!room.positions.has(c.runnerId) && metres(home, p) < PRIVACY_RADIUS_M) return; // still near the start: keep private
+        room.positions.set(c.runnerId, p); if (room.relay.leadId === c.runnerId) room.beacon = p;
       }
       else if (m.type === "timing" && c.coach && m.action && typeof m.action === "object") {
         const a = m.action; // the server stamps who and when; phones send times relative to the shared start

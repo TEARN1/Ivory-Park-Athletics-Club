@@ -609,3 +609,10 @@ describe("geminiCoach engine", () => {
     });
   });
 });
+
+import { privacyNames } from "./geminiCoach";
+describe("privacy for the cloud AI", () => {
+  it("sends first name and initial only", () => {
+    expect(privacyNames("Sipho Dlamini ran 18:02; Thandi Mokoena Nkosi PB", ["Sipho Dlamini", "Thandi Mokoena Nkosi", "Neo"])).toBe("Sipho D. ran 18:02; Thandi N. PB");
+  });
+});

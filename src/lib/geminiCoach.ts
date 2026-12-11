@@ -147,6 +147,18 @@ export function geminiText(data: any): string {
   return Array.isArray(parts) ? parts.map((p: any) => (typeof p?.text === "string" ? p.text : "")).join("") : "";
 }
 
+/** Replace each full name in text with first name + initial ("Sipho Dlamini" -> "Sipho D."). */
+export function privacyNames(text: string, names: string[]): string {
+  const full = [...new Set(names.map((n) => n.trim()).filter((n) => n.includes(" ")))].sort((a, b) => b.length - a.length);
+  let out = text;
+  for (const n of full) {
+    const parts = n.split(/\s+/);
+    const short = `${parts[0]} ${parts[parts.length - 1][0]}.`;
+    out = out.split(n).join(short);
+  }
+  return out;
+}
+
 export interface KeyValidationResult {
   valid: boolean;
   model?: string;
@@ -1385,7 +1397,7 @@ export async function processCoachQuery(
           })()
         : "";
 
-      const systemPrompt = `You are the Head Coach and Founder of Ivory Park Athletics Club (IPAC) in Midrand, South Africa.
+      const rawSystemPrompt = `You are the Head Coach and Founder of Ivory Park Athletics Club (IPAC) in Midrand, South Africa.
 You speak warmly, authentically, and conversationally like a dedicated, wise South African running coach.
 ${activeUserDesc}
 ${profilePersonalStats}
@@ -1403,6 +1415,9 @@ Guidelines:
 - When the user chats casually ("I wanna talk", "hey coach", "how are you"), engage warmly, ask about their legs, breathing, training, or recovery.
 - When asked about results, finishing times, pace drops, or runner progress, cite the real names, finishing times, paces, and dates accurately.
 - Keep responses concise, authoritative, disciplined, encouraging, with ZERO emojis.`;
+
+      // Privacy: Google only ever sees first name + initial, never full names of athletes (many are children).
+      const systemPrompt = privacyNames(rawSystemPrompt, effectiveMembers.map((m) => m.name).concat(currentAthlete ? [currentAthlete.name] : []));
 
       const sanitizedContents = sanitizeTurnsForGemini(
         context.chatHistory || [],
