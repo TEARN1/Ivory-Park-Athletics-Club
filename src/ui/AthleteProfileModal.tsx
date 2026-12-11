@@ -67,15 +67,15 @@ export default function AthleteProfileModal({
     purgeStoredFacePhotos();
   }, []);
 
-  const handleQuickSignIn = (profileId: string) => {
+  const handleQuickSignIn = async (profileId: string) => {
     setErr("");
-    const res = quickSignIn(profileId, pinInput);
+    const res = await quickSignIn(profileId, pinInput);
     if (!res.ok) {
       setErr(res.message || "Failed to sign in");
       return;
     }
     onAthleteChange(res.profile || null);
-    showToast(`Signed in as ${res.profile?.name} (Bib ${res.profile?.bib})`);
+    showToast(res.created ? `PIN set. Signed in as ${res.profile?.name}. Remember your PIN.` : `Signed in as ${res.profile?.name} (Bib ${res.profile?.bib})`);
     onClose();
   };
 
@@ -409,7 +409,7 @@ export default function AthleteProfileModal({
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <input
                 type="password"
-                placeholder="Optional 4-digit PIN (e.g. 1212)"
+                placeholder="Your PIN (first time: choose 4 to 6 digits)"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
                 maxLength={6}

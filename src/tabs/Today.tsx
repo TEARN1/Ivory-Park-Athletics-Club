@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { deviceId, getProgram, joinProgram, listToday, loadJoined, localDate, myJoin, saveJoined, type Joined, type Program } from "../lib/join";
-import { kvGet, kvSet, type Config } from "../lib/store";
+import { kvGet, kvSet, loadHistory, type Config } from "../lib/store";
 import type { ClubEvent } from "../lib/club";
 import { Confirm } from "../ui";
 import {
@@ -441,9 +441,20 @@ function MileageTargetTracker() {
   const [customMonthly, setCustomMonthly] = useState(target.monthlyKm);
   const [goal, setGoal] = useState(target.raceGoal);
 
-  // Simulated representative weekly and monthly mileage for demo display
-  const completedWeeklyKm = 24.5;
-  const completedMonthlyKm = 108.0;
+  // Real distance only: timed club sessions this phone has, where the signed-in athlete ran.
+  const [done, setDone] = useState({ week: 0, month: 0, known: false });
+  useEffect(() => {
+    const me = getCurrentAthlete();
+    if (!me) return;
+    loadHistory().then((h) => {
+      const now = new Date(), weekAgo = Date.now() - 7 * 86_400_000, month = now.toISOString().slice(0, 7);
+      const mine = h.filter((s) => s.endedAt && s.runners.some((r) => (r.name ?? "").toLowerCase() === me.name.toLowerCase()));
+      const km = (xs: typeof mine) => Math.round(xs.reduce((a, s) => a + (s.distanceKm || 0), 0) * 10) / 10;
+      setDone({ week: km(mine.filter((s) => (s.endedAt ?? 0) >= weekAgo)), month: km(mine.filter((s) => s.date.startsWith(month))), known: true });
+    }).catch(() => {});
+  }, []);
+  const completedWeeklyKm = done.week;
+  const completedMonthlyKm = done.month;
 
   const weeklyPercent = Math.min(100, Math.round((completedWeeklyKm / target.weeklyKm) * 100));
   const monthlyPercent = Math.min(100, Math.round((completedMonthlyKm / target.monthlyKm) * 100));

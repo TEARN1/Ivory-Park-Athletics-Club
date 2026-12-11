@@ -33,14 +33,7 @@ export interface CallHistoryEntry {
   notes: string;
 }
 
-const DEFAULT_MEMBERS: TeamMemberStatus[] = [
-  { id: "mem-1", name: "Sibusiso Molefe", bib: "12", checkInState: "awake", readAt: "04:32", checkInAt: "04:33", locationNote: "Ext 2 Community Hall" },
-  { id: "mem-2", name: "Katlego Dlamini", bib: "07", checkInState: "awake", readAt: "04:31", checkInAt: "04:32", locationNote: "Freedom Drive" },
-  { id: "mem-3", name: "Thabo Mokoena", bib: "24", checkInState: "needs_pickup", readAt: "04:34", checkInAt: "04:36", locationNote: "Ext 7 Taxi Rank" },
-  { id: "mem-4", name: "Lerato Khumalo", bib: "18", checkInState: "needs_pickup", readAt: "04:35", checkInAt: "04:37", locationNote: "Ext 12 Clinic" },
-  { id: "mem-5", name: "Naledi Sithole", bib: "31", checkInState: "en_route", readAt: "04:30", checkInAt: "04:35", locationNote: "Walking to Hub" },
-  { id: "mem-6", name: "Sipho Ndlovu", bib: "05", checkInState: "pending", readAt: undefined, checkInAt: undefined, locationNote: "Ext 9" },
-];
+
 
 const PROGRAM_PRESETS = [
   { title: "Saturday 5km Time Trial & League Race", distKm: 5.0, meetup: "Freedom Drive Hub", dep: "05:15" },
@@ -53,7 +46,9 @@ const PROGRAM_PRESETS = [
 export default function TeamDispatch({
   onOpenPickupRoute,
   onTriggerAlarmScreen,
+  clubMembers = [],
 }: {
+  clubMembers?: { id: string; name: string; bib?: string; active?: boolean }[];
   onOpenPickupRoute?: () => void;
   onTriggerAlarmScreen?: (alarm: CoachAlarm) => void;
 }) {
@@ -61,22 +56,9 @@ export default function TeamDispatch({
   const [alarm, setAlarm] = useState<CoachAlarm>(() => loadCoachAlarm() ?? defaultCoachAlarm());
   const [alarmPlaying, setAlarmPlaying] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
-  const [members, setMembers] = useState<TeamMemberStatus[]>(() => {
-    const ca = getCurrentAthlete();
-    if (!ca) return DEFAULT_MEMBERS;
-    if (DEFAULT_MEMBERS.some((m) => m.name.toLowerCase() === ca.name.toLowerCase())) return DEFAULT_MEMBERS;
-    const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const meStatus: TeamMemberStatus = {
-      id: ca.id,
-      name: ca.name,
-      bib: ca.bib,
-      checkInState: "awake",
-      readAt: nowStr,
-      checkInAt: nowStr,
-      locationNote: ca.section || "Freedom Drive",
-    };
-    return [meStatus, ...DEFAULT_MEMBERS];
-  });
+  // The real club list. Everyone starts as "pending" until they actually check in; nothing is made up.
+  const [members, setMembers] = useState<TeamMemberStatus[]>(() => clubMembers.filter((m) => m.active !== false).map((m) => ({ id: m.id, name: m.name, bib: m.bib ?? "", checkInState: "pending" as const, readAt: undefined, checkInAt: undefined, locationNote: "" })));
+  useEffect(() => { setMembers((cur) => clubMembers.filter((m) => m.active !== false).map((m) => cur.find((c) => c.id === m.id) ?? { id: m.id, name: m.name, bib: m.bib ?? "", checkInState: "pending" as const, readAt: undefined, checkInAt: undefined, locationNote: "" })); }, [clubMembers]);
   const [statusMsg, setStatusMsg] = useState("");
 
   // Team & Individual Call State
@@ -96,17 +78,7 @@ export default function TeamDispatch({
   const [diagEchoOn, setDiagEchoOn] = useState(false);
   const [diagSweepPlaying, setDiagSweepPlaying] = useState(false);
 
-  const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>([
-    {
-      id: "call-prev-1",
-      type: "voice",
-      mode: "team",
-      startedAt: "Yesterday 17:45",
-      durationSec: 320,
-      participants: ["Coach", "Sibusiso Molefe", "Katlego Dlamini", "Thabo Mokoena", "Lerato Khumalo"],
-      notes: "Pre-race hydration, nutrition check, and transport confirmation.",
-    },
-  ]);
+  const [callHistory, setCallHistory] = useState<CallHistoryEntry[]>([]);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const diagVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -129,24 +101,8 @@ export default function TeamDispatch({
     return () => clearInterval(t);
   }, [callActive]);
 
-  // Simulated speaker switching during call
-  useEffect(() => {
-    if (!callActive) return;
-    if (callMode === "individual" && activeAthlete) {
-      const turns = ["Coach", activeAthlete.name];
-      const t = setInterval(() => {
-        setSpeakingAthlete(turns[Math.floor(Math.random() * turns.length)]);
-        setAudioLevel(Math.floor(Math.random() * 60) + 30);
-      }, 3000);
-      return () => clearInterval(t);
-    }
-    const speakers = ["Coach", "Sibusiso Molefe", "Katlego Dlamini", "Lerato Khumalo", "Coach"];
-    const t = setInterval(() => {
-      setSpeakingAthlete(speakers[Math.floor(Math.random() * speakers.length)]);
-      setAudioLevel(Math.floor(Math.random() * 70) + 20);
-    }, 4000);
-    return () => clearInterval(t);
-  }, [callActive, callMode, activeAthlete]);
+  // No made-up speakers: this screen only shows your own camera and microphone. Real group calls happen on WhatsApp.
+  useEffect(() => { if (callActive) setSpeakingAthlete("You"); }, [callActive]);
 
   // Video stream acquisition for calls
   useEffect(() => {
@@ -227,11 +183,9 @@ export default function TeamDispatch({
           updateMeter();
         })
         .catch(() => {
-          // Simulation fallback for browser environments without active mic
-          const simInterval = setInterval(() => {
-            setDiagMicLevel(Math.floor(Math.random() * 45) + 15);
-          }, 200);
-          return () => clearInterval(simInterval);
+          // No microphone or permission refused: say so instead of showing a made-up level.
+          setDiagMicLevel(0);
+          setStatusMsg("Could not use the microphone. Allow microphone access for this site in your phone settings, then try again.");
         });
     }
 
@@ -261,7 +215,7 @@ export default function TeamDispatch({
     setVideoOff(type === "voice");
     setSpeakingAthlete("Coach");
     setCallActive(true);
-    setStatusMsg(`Connected private ${type} call with ${member.name} (#${member.bib}).`);
+    setStatusMsg(`${type === "video" ? "Camera" : "Microphone"} test on your phone only. ${member.name} is not connected. To talk to them, use WhatsApp or a normal phone call.`);
   };
 
   const startTeamCall = (type: "video" | "voice") => {
@@ -273,7 +227,7 @@ export default function TeamDispatch({
     setVideoOff(type === "voice");
     setSpeakingAthlete("Coach");
     setCallActive(true);
-    setStatusMsg(`Team ${type === "video" ? "Video" : "Voice"} Huddle started. All athletes connected.`);
+    setStatusMsg(`${type === "video" ? "Camera" : "Microphone"} check started. Nobody else is connected: this is only a test of your phone. For a real team call, start a group call in the club WhatsApp group.`);
   };
 
   const endCall = () => {
@@ -732,7 +686,7 @@ export default function TeamDispatch({
                 style={{ fontSize: "0.85rem", minHeight: "38px" }}
                 onClick={() => startTeamCall("video")}
               >
-                Start Team Video Huddle
+                Test my camera (not a call)
               </button>
               <button
                 type="button"
@@ -740,7 +694,7 @@ export default function TeamDispatch({
                 style={{ fontSize: "0.85rem", minHeight: "38px" }}
                 onClick={() => startTeamCall("voice")}
               >
-                Team Voice Call (Data Saver)
+                Test my microphone (not a call)
               </button>
             </div>
           ) : (
@@ -765,8 +719,8 @@ export default function TeamDispatch({
               <span>
                 <b>
                   {callMode === "individual" && activeAthlete
-                    ? `1-on-1 Call: ${activeAthlete.name} (#${activeAthlete.bib})`
-                    : "Team Squad Huddle: 6 Connected"}
+                    ? `Camera check (not connected to ${activeAthlete.name})`
+                    : "Camera and mic check (not connected to anyone)"}
                 </b>{" "}
                 · Speaking: <b style={{ color: "#00d2ff" }}>{speakingAthlete}</b>
               </span>
@@ -829,11 +783,11 @@ export default function TeamDispatch({
                   <div className="ipac-tile-avatar">
                     {activeAthlete.name.slice(0, 2).toUpperCase()}
                   </div>
-                  <span className="ipac-tile-label">{activeAthlete.name} #{activeAthlete.bib}</span>
+                  <span className="ipac-tile-label">{activeAthlete.name} is not connected</span>
                   {speakingAthlete === activeAthlete.name && <span className="ipac-speaking-indicator">Speaking…</span>}
                 </div>
               ) : (
-                DEFAULT_MEMBERS.slice(0, 5).map((ath) => (
+                ([] as TeamMemberStatus[]).map((ath) => (
                   <div
                     key={ath.id}
                     className={`ipac-call-tile ${speakingAthlete === ath.name ? "speaking" : ""}`}

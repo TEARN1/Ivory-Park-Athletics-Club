@@ -1,3 +1,4 @@
+import { qrSvg } from "../lib/join";
 import { useEffect, useRef, useState } from "react";
 import {
   loadGeminiApiKey,
@@ -141,7 +142,8 @@ function ActionCard({
           <div
             className="ipac-coach-qr-wrap"
             dangerouslySetInnerHTML={{
-              __html: action.payload.svg || "",
+              // Always draw the QR here from the link; never insert HTML that came with a message.
+              __html: action.payload.joinUrl ? qrSvg(String(action.payload.joinUrl)) : "",
             }}
           />
           <div style={{ fontSize: "0.85rem", marginTop: "6px" }}>
@@ -937,15 +939,15 @@ export default function AICoachHub({
     setCallStatus("speaking");
     beep(880, 80);
     const greeting = currentAthlete
-      ? `Sanibonani ${currentAthlete.name}! Coach Siyavuya here on the line. What is on your mind?`
-      : "Sanibonani! Coach Siyavuya here on the line. What is on your mind?";
+      ? `Sanibonani ${currentAthlete.name}! This is the club's AI coach. I am a computer, not a person. What is on your mind?`
+      : "Sanibonani! This is the club's AI coach. I am a computer, not a person. What is on your mind?";
     say(greeting, () => {
       if (isLiveCallRef.current) {
         setCallStatus("listening");
         startVoiceListening();
       }
     });
-    showToast("Live Voice Call connected with Coach Siyavuya");
+    showToast("Voice chat with the AI coach (not a real person)");
   };
 
   const handleEndCall = () => {
@@ -1440,7 +1442,7 @@ export default function AICoachHub({
               <div>
                 <div style={{ fontWeight: 800, fontSize: "0.92rem" }}>
                   {callStatus === "speaking"
-                    ? "Coach Siyavuya is speaking..."
+                    ? "The AI coach is speaking..."
                     : callStatus === "listening"
                     ? "Listening to you... (Speak now)"
                     : "Coach is thinking..."}

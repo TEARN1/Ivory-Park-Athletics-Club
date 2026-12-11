@@ -461,6 +461,7 @@ export default function App() {
           <TeamDispatch
             onOpenPickupRoute={() => { setTab("map"); setMapView("routes"); }}
             onTriggerAlarmScreen={triggerWakeUp}
+            clubMembers={club.members}
           />
         </div>
         <div hidden={tab !== "club"}><Club cfg={cfg} setCfg={setCfg} notices={notices} prefs={prefs} setPrefs={setPrefs} club={club} setClub={setClub} publish={publish} publishNow={publishNow} /><ClubTools club={club} setClub={setClub} history={history} setHistory={setHistory} isCoach={!!cfg.token} serverUrl={cfg.serverUrl} token={cfg.token} /></div>
