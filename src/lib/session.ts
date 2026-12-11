@@ -40,7 +40,13 @@ export const setBuddy = (s: Session, id: string, buddyId?: string): Session => {
 export const start = (s: Session, now: number): Session => (s.startedAt !== undefined ? s : { ...s, startedAt: now });
 export function finish(s: Session, id: string, now: number): Session {
   if (s.startedAt === undefined || s.endedAt !== undefined || s.finishes[id] !== undefined) return s;
+  if (notStartedYet(s, id, now)) return s; // handicap race: this runner has not set off yet
   return { ...s, finishes: { ...s.finishes, [id]: Math.max(0, now - s.startedAt) } };
+}
+/** In a handicap race, true while the runner is still waiting for their own start. */
+export function notStartedYet(s: Session, id: string, now: number): boolean {
+  const off = s.runners.find((r) => r.id === id)?.startOffsetSec ?? 0;
+  return s.startedAt !== undefined && off > 0 && now - s.startedAt < off * 1000;
 }
 export const undoFinish = (s: Session, id: string): Session => {
   const { [id]: _drop, ...finishes } = s.finishes; return { ...s, finishes };
@@ -150,6 +156,7 @@ export function finishByBib(s: Session, bib: string, now: number): { session: Se
   let cur = s, r = s.runners.find((x) => x.bib === b);
   if (!r) { cur = addRunner(cur, "", b); r = cur.runners[cur.runners.length - 1]; }
   if (cur.finishes[r.id] !== undefined) throw new Error(`#${b} already has a finish time`);
+  if (notStartedYet(cur, r.id, now)) throw new Error(`#${b} has not started yet (handicap start)`);
   return { session: finish(cur, r.id, now), runner: r };
 }
 export const finishesByBib = (s: Session): Record<string, number> =>

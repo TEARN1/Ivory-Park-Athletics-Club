@@ -39,3 +39,12 @@ describe("bib QR codes", () => {
     expect(parseBibCode("https://evil.example")).toBeNull();
   });
 });
+
+describe("handicap finishes", () => {
+  it("cannot finish a runner before their own start", () => {
+    const s = { ...H.planHandicap(base(), [fast, slow], 390), startedAt: 0 };
+    expect(S.finish(s, "a", 10_000).finishes.a).toBeUndefined();
+    expect(() => S.finishByBib(s, "1", 10_000)).toThrow(/not started yet/);
+    expect(S.finish(s, "a", 800_000).finishes.a).toBe(800_000);
+  });
+});

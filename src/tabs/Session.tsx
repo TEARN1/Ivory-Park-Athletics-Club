@@ -276,6 +276,7 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
       announce("laps", `${spokenName(r)}, ${lap === laps.count ? "finished" : `lap ${lap}`}, ${spokenTime(split)}${cue}`);
       return;
     }
+    if (S.notStartedYet(s, r.id, t)) { toast(`${S.label(r)} has not started yet`); return; }
     act((x) => S.finish(x, r.id, t));
     const place = S.standings(S.finish(s, r.id, t)).find((x) => x.runner.id === r.id);
     toast(`${S.label(r)} finished`, () => act((x) => S.undoFinish(x, r.id)));
@@ -353,7 +354,7 @@ function HandicapCard({ s, act, members }: { s: S.Session; act: Act; members: C.
         <>
           <table className="ipac-table"><thead><tr><th>Goes at</th><th>Runners</th></tr></thead><tbody>
             {H.startWaves(s).map((w) => <tr key={w.offsetSec}><td>{S.fmtTime(w.offsetSec * 1000)}</td><td>{w.runners.map((r) => (
-              <label key={r.id} style={{ marginRight: 8 }}>{S.label(r)} <input aria-label={`Start offset for ${S.label(r)} in seconds`} type="number" min={0} max={3600} step={5} style={{ width: 70 }} value={r.startOffsetSec ?? 0} onChange={(e) => act((x) => H.setOffset(x, r.id, +e.target.value))} /></label>
+              <label key={r.id} style={{ marginRight: 8 }}>{S.label(r)} <input aria-label={`Start offset for ${S.label(r)} in seconds`} type="number" min={0} max={3600} step={5} style={{ width: 90 }} value={r.startOffsetSec ?? 0} onChange={(e) => act((x) => H.setOffset(x, r.id, +e.target.value))} /></label>
             ))}</td></tr>)}
           </tbody></table>
           <button className="ipac-btn ipac-btn-quiet" onClick={() => act(H.clearHandicap)}>Everyone starts together</button>
@@ -378,7 +379,7 @@ function StartCalls({ s, now }: { s: S.Session; now: number }) {
   return (
     <section className="ipac-card" role="status" aria-live="polite">
       <h2>Next to start</h2>
-      <p style={{ fontSize: "1.6rem", fontWeight: 800, margin: 0 }}>{next.inSec > 0 ? `in ${next.inSec} s` : "GO"}</p>
+      <p style={{ fontSize: "1.6rem", fontWeight: 800, margin: 0 }}>{next.inSec > 0 ? `in ${next.inSec >= 60 ? S.fmtTime(next.inSec * 1000) : `${next.inSec} s`}` : "GO"}</p>
       <p>{next.runners.map((r) => S.label(r)).join(", ")}</p>
     </section>
   );
