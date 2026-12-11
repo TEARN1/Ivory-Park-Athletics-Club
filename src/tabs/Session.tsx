@@ -9,6 +9,7 @@ import { loadHistory } from "../lib/store";
 import * as W from "../lib/workout";
 import * as H from "../lib/handicap";
 import BibScanner from "../ui/BibScanner";
+import FirstSaturday from "../ui/FirstSaturday";
 import { beep, say } from "../lib/sound";
 import { Confirm, download } from "../ui";
 import { authenticateWithBiometrics } from "../lib/biometrics";
@@ -41,6 +42,7 @@ function Setup({ s, act, pending, serverOn, distances, joinSlot, members, onSave
   const regulars = notIn.filter((m) => !C.needsConsent(m, yr)), blocked = notIn.filter((m) => C.needsConsent(m, yr));
   return (
     <>
+      <FirstSaturday />
       <TypeCard s={s} act={act} distances={distances} />
       <details className="ipac-more">
         <summary className="ipac-btn ipac-btn-quiet ipac-btn-wide">More options: pace groups, handicap start, joining by phone</summary>
