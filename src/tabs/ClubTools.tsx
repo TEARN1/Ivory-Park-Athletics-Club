@@ -6,6 +6,7 @@ import { kvGet, kvSet } from "../lib/store";
 import { qrSvg } from "../lib/join";
 import { BIB_PREFIX } from "../ui/BibScanner";
 import { buildParentSummary } from "../lib/parentView";
+import { backupIsStale, backupNow, fetchServerBackup, lastBackupAt } from "../lib/autoBackup";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => today().slice(0, 7);
@@ -21,7 +22,23 @@ export default function ClubTools({ club, setClub, history, setHistory, isCoach,
     const r = await fetch(base + path, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${token}` } });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Server said ${r.status}`); return j;
   };
-  useEffect(() => { if (base && token) api("/parent-links").then(setParentLinks).catch(() => {}); }, [base, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The phone remembers parent links. If the free server restarted and forgot them, put them back with the same address.
+  useEffect(() => {
+    if (!base || !token) return;
+    (async () => {
+      const mine = (await kvGet<{ token: string; memberId: string }[]>("parentLinks")) ?? [];
+      let onServer: { token: string; memberId: string }[] = [];
+      try { onServer = await api("/parent-links"); } catch { return; }
+      for (const l of mine.filter((m) => !onServer.some((s) => s.token === m.token))) {
+        const m = club.members.find((x) => x.id === l.memberId); if (!m) continue;
+        try { await api("/parent-links", { method: "POST", body: JSON.stringify({ memberId: m.id, token: l.token, summary: buildParentSummary(m, history, today()) }) }); onServer.push(l); } catch { /* try next time */ }
+      }
+      setParentLinks(onServer); kvSet("parentLinks", onServer);
+      // Same for the backup: if the server has none, send one now.
+      try { await api("/backup"); } catch (e) { if (/No backup/.test((e as Error).message)) backupNow(serverUrl, token, club, history, ops).catch(() => {}); }
+    })();
+  }, [base, token, club.members.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (parentLinks.length) kvSet("parentLinks", parentLinks); }, [parentLinks]);
   const makeParentLink = async (memberId: string) => {
     const m = club.members.find((x) => x.id === memberId); if (!m) return;
     try {
@@ -183,6 +200,17 @@ export default function ClubTools({ club, setClub, history, setHistory, isCoach,
 
         <section className="ipac-card">
           <h2>Data and privacy</h2>
+          <p className={backupIsStale() ? "ipac-err" : "ipac-hint"}>{lastBackupAt() ? `Last backup: ${new Date(lastBackupAt()).toLocaleString()}.` : "Never backed up."} {backupIsStale() && "Back up now: if this phone is lost, the club's data goes with it."} The app also backs up by itself a minute after changes when the server is set.</p>
+          <div className="ipac-row2">
+            <button className="ipac-btn ipac-btn-primary" onClick={async () => setMsg((await backupNow(serverUrl, token, club, history, ops)).message)}>Back up now</button>
+            <button className="ipac-btn ipac-btn-quiet" disabled={!base || !token} onClick={async () => {
+              try {
+                const b = await fetchServerBackup(serverUrl, token);
+                if (!window.confirm(`Replace this phone's club data with the server backup from ${new Date(b.at).toLocaleString()} (${b.club.members.length} members, ${b.history.length} sessions)?`)) return;
+                setClub(b.club); setHistory(b.history); kvSet("history", b.history); setOps(b.ops); setMsg("Restored from the server backup.");
+              } catch (e) { setMsg((e as Error).message === "Failed to fetch" ? "Cannot reach the club server." : (e as Error).message); }
+            }}>Restore from server backup</button>
+          </div>
           <button className="ipac-btn ipac-btn-outline" onClick={() => download(O.exportAll(club, history, ops), `ipac-export-${today()}.json`)}>Export everything (one file)</button>
           <h3 style={{ marginTop: 12 }}>Delete a person's data (POPIA request)</h3>
           <div className="ipac-form">

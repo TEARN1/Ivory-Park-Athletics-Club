@@ -103,3 +103,20 @@ DO $$ DECLARE t text; BEGIN
     EXECUTE format('CREATE TRIGGER ipac_audit_trg AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.ipac_audit()', t);
   END LOOP;
 END $$;
+
+-- Club backups from the coach's phone (full export), coaches only. Keeps the last 60.
+CREATE TABLE IF NOT EXISTS public.ipac_backups (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid DEFAULT auth.uid(),
+  data jsonb NOT NULL
+);
+ALTER TABLE public.ipac_backups ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "ipac coach backups" ON public.ipac_backups FOR ALL TO authenticated USING (public.ipac_is_coach()) WITH CHECK (public.ipac_is_coach());
+CREATE OR REPLACE FUNCTION public.ipac_trim_backups() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  DELETE FROM public.ipac_backups WHERE id NOT IN (SELECT id FROM public.ipac_backups ORDER BY id DESC LIMIT 60);
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS ipac_trim_backups_trg ON public.ipac_backups;
+CREATE TRIGGER ipac_trim_backups_trg AFTER INSERT ON public.ipac_backups FOR EACH STATEMENT EXECUTE FUNCTION public.ipac_trim_backups();

@@ -16,6 +16,7 @@ import { localDate } from "./lib/join";
 import Runners from "./tabs/Runners";
 import Club from "./tabs/Club";
 import ClubTools from "./tabs/ClubTools";
+import { backupNow } from "./lib/autoBackup";
 import type { PublishState } from "./tabs/ClubAdmin";
 import { buildBundle } from "./lib/publicSite";
 import JoinPanel from "./tabs/JoinPanel";
@@ -49,6 +50,8 @@ const NAV_ATHLETE: [Tab, string][] = [
   ["dispatch", "Team"],
 ];
 
+/** Simple mode keeps only the race-day tabs. */
+const SIMPLE_TABS: Tab[] = ["session", "runners", "club", "today"];
 const NAV_COACH: [Tab, string][] = [
   ["today", "Today"],
   ["session", "Session"],
@@ -76,6 +79,8 @@ export default function App() {
   const [s, setS] = useState<S.Session | null>(null), [tab, setTab] = useState<Tab>(deepLink ? "today" : "session"), [now, setNow] = useState(Date.now());
   const [err, setErr] = useState(""), [pending, setPending] = useState(0), [cfg, setCfg] = useState<Config>({ serverUrl: "", token: "" }), [notices, setNotices] = useState<Notice[]>([]);
   const [prefs, setPrefsState] = useState<Prefs>(defaultPrefs()), [sheet, setSheet] = useState(false), [mapView, setMapView] = useState<"live" | "routes" | "demo">("live");
+  const simple = prefs.simpleMode === true && roleMode !== "athlete";
+  useEffect(() => { if (simple && !SIMPLE_TABS.includes(tab)) setTab("session"); }, [simple, tab]);
   const [club, setClubState] = useState<C.ClubData>(C.emptyClub()), [history, setHistory] = useState<S.Session[]>([]);
   const clubRef = useRef(club); clubRef.current = club;
   const [countdown, setCountdown] = useState<number | null>(null), lastTick = useRef(0);
@@ -134,6 +139,12 @@ export default function App() {
     }
   }, []);
   const setClub = (c: C.ClubData) => { setClubState(c); saveClub(c); };
+  // Automatic backup: a minute after the club or results change, a coach's phone sends a full copy to the server.
+  useEffect(() => {
+    if (!cfg.serverUrl || !cfg.token || !loaded.current.club || !loaded.current.history) return;
+    const t = setTimeout(async () => { backupNow(cfg.serverUrl, cfg.token, club, history, (await kvGet<any>("ops")) ?? undefined).catch(() => {}); }, 60_000);
+    return () => clearTimeout(t);
+  }, [club, history, cfg.serverUrl, cfg.token]);
   const setPrefs = (p: Prefs) => { setPrefsState(p); applyPrefs(p); savePrefs(p); };
   const isNight = prefs.mode === "dark" || (prefs.mode === "auto" && prefersDark());
   useEffect(() => { if (s) saveSession(s); }, [s]);
@@ -369,7 +380,7 @@ export default function App() {
         <img className="ipac-logo" src={logo} alt="Ivory Park Athletics Club logo" />
         <div className="ipac-title"><h1>Ivory Park Athletics Club</h1><p>{s.date || localDate()} · {s.distanceKm || 5} km</p></div>
         <div className="ipac-head-actions">
-          {prefs.enableAICoach !== false && (
+          {prefs.enableAICoach !== false && !simple && (
             <button
               type="button"
               className="ipac-themebtn ipac-coach-head-btn"
@@ -502,7 +513,7 @@ export default function App() {
       {showSos && <SosDialog onClose={() => setShowSos(false)} />}
 
       <nav className="ipac-nav" aria-label="Sections">
-        {(roleMode === "athlete" ? NAV_ATHLETE : NAV_COACH).map(([t, l]) => (
+        {(roleMode === "athlete" ? NAV_ATHLETE : NAV_COACH).filter(([t]) => !simple || SIMPLE_TABS.includes(t)).map(([t, l]) => (
           <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => go(t)}>
             {Icons[t]}
             <span>{l}</span>

@@ -8,7 +8,8 @@ import { emptyTiming, timingReduce, type SharedTiming } from "../src/lib/timing"
 import { renderClubPage, renderResultsPage, sanitizeBundle, type PublicBundle } from "../src/lib/publicSite";
 import { renderParentPage, sanitizeParentSummary, type ParentSummary } from "../src/lib/parentView";
 
-export interface Options { coachToken?: string; dataFile?: string; allowedOrigin?: string; geminiApiKey?: string; geminiModels?: string[]; fetchImpl?: typeof fetch }
+/** coachTokens: one token per coach, as { name: token }, so one coach's access can be removed without changing everyone's. */
+export interface Options { coachToken?: string; coachTokens?: Record<string, string>; dataFile?: string; allowedOrigin?: string; geminiApiKey?: string; geminiModels?: string[]; fetchImpl?: typeof fetch }
 
 /** Current Gemini models, newest alias first. The old 1.5 / 2.0 names are retired by Google, so they are not tried. */
 export const DEFAULT_GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
@@ -21,12 +22,14 @@ interface Db {
   sessions: any[];
   guests: { id: string; name: string; contact: string; consentAt: number }[];
   notices: { id: string; text: string; at: number }[];
+  audit?: { at: number; who: string; what: string }[];
+  backup?: { at: number; by: string; data: string };
   parentLinks?: Record<string, { memberId: string; summary: ParentSummary; createdAt: number }>;
   aiConfig?: { apiKey?: string; apiUrl?: string; defaultDailyLimit?: number; updatedAt: number; updatedBy?: string };
 }
 interface Client { ws: WebSocket; room: string; runnerId?: string; coach: boolean; deviceTag: string }
 interface Pos { runnerId: string; lat: number; lon: number; at: number }
-interface Room { relay: RelayState; startedAt?: number; clients: Set<Client>; beacon?: Pos; positions: Map<string, Pos>; timing: SharedTiming; origins?: Map<string, Pos> }
+interface Room { relay: RelayState; startedAt?: number; clients: Set<Client>; beacon?: Pos; positions: Map<string, Pos>; timing: SharedTiming; origins?: Map<string, Pos>; claims: Map<string, string> }
 
 /** Runners stay hidden on the live map until they are this far from where they first shared GPS (often home). */
 export const PRIVACY_RADIUS_M = 200;
@@ -49,7 +52,13 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
     mkdirSync(dirname(opts.dataFile), { recursive: true });
     writeFileSync(opts.dataFile + ".tmp", JSON.stringify(db)); renameSync(opts.dataFile + ".tmp", opts.dataFile);
   };
-  const isCoach = (tok?: string | null) => !!opts.coachToken && !!tok && same(tok, opts.coachToken);
+  const tokens: [string, string][] = [
+    ...(opts.coachToken ? [["Head coach", opts.coachToken] as [string, string]] : []),
+    ...Object.entries(opts.coachTokens ?? {}).filter(([, t]) => t && t.length >= 8),
+  ];
+  /** The coach's name for a token, or null. */
+  const coachName = (tok?: string | null): string | null => (tok ? tokens.find(([, t]) => same(tok, t))?.[0] ?? null : null);
+  const isCoach = (tok?: string | null) => coachName(tok) !== null;
   const rooms = new Map<string, Room>();
   const doFetch = opts.fetchImpl ?? fetch;
   const geminiKey = () => (opts.geminiApiKey || db.aiConfig?.apiKey || "").trim();
@@ -176,7 +185,9 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x"); const path = url.pathname;
-    const coach = isCoach((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+    const who = coachName((req.headers.authorization ?? "").replace(/^Bearer /, "")), coach = who !== null;
+    // Change log: which coach changed what (kept to the last 500 entries).
+    if (coach && req.method !== "GET" && req.method !== "OPTIONS") { db.audit = [...(db.audit ?? []), { at: Date.now(), who: who!, what: `${req.method} ${path}` }].slice(-500); }
     if (req.method === "OPTIONS") return reply(res, 204, {});
     try {
       if (path === "/health") return reply(res, 200, { ok: true });
@@ -199,8 +210,9 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
       if (path === "/notices" && req.method === "GET") return reply(res, 200, db.notices.slice(-20));
       const pm = path.match(/^\/programs(?:\/([A-Z0-9]{4,8}))?(?:\/([a-z]+))?$/);
       const programCoach = !!pm && ((req.method === "POST" && (!pm[1] || pm[2] === "close" || pm[2] === "assign")) || pm[2] === "joiners");
-      const needCoach = programCoach || (path === "/public" && req.method === "POST") || (path === "/club/ai-config" && req.method === "POST") || (!!em && em[2] === "rsvps") || ["/sync", "/sessions"].includes(path) || (path === "/notices" && req.method === "POST") || path.startsWith("/parent-links") || (path === "/guests" && req.method === "GET") || path.startsWith("/guests/");
-      if (needCoach && !opts.coachToken) return reply(res, 503, { error: "Coach token not configured on the server" });
+      const needCoach = programCoach || (path === "/public" && req.method === "POST") || (path === "/club/ai-config" && req.method === "POST") || (!!em && em[2] === "rsvps") || ["/sync", "/sessions"].includes(path) || (path === "/notices" && req.method === "POST") || path.startsWith("/parent-links") || path === "/backup" || (path === "/guests" && req.method === "GET") || path.startsWith("/guests/");
+      if (path === "/audit" && req.method === "GET") { if (!coach) return reply(res, 401, { error: "Coach token required" }); return reply(res, 200, (db.audit ?? []).slice(-100).reverse()); }
+      if (needCoach && !tokens.length) return reply(res, 503, { error: "Coach token not configured on the server" });
       if (needCoach && !coach) return reply(res, 401, { error: "Coach token required" });
 
       if (pm) return await programs(req, res, pm, url);
@@ -228,12 +240,22 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
         rooms.forEach((r) => broadcast(r, { type: "notice", notice: n })); wss.clients.forEach((c) => send(c, { type: "notice", notice: n }));
         return reply(res, 201, n);
       }
+      if (path === "/backup" && req.method === "POST") {
+        const b = await readJson(req, 8_000_000);
+        if (b?.app !== "ivory-park-athletics-club" || b?.kind !== "full-export" || !b.club) return reply(res, 400, { error: "Not a club backup" });
+        db.backup = { at: Date.now(), by: who!, data: JSON.stringify(b) }; persist();
+        return reply(res, 200, { ok: true, at: db.backup.at });
+      }
+      if (path === "/backup" && req.method === "GET") return db.backup ? reply(res, 200, { at: db.backup.at, by: db.backup.by, backup: JSON.parse(db.backup.data) }) : reply(res, 404, { error: "No backup on the server yet" });
       if (path === "/parent-links" && req.method === "POST") {
         const b = await readJson(req), memberId = clean(b.memberId, 80), summary = sanitizeParentSummary(b.summary);
         if (!memberId || !summary) return reply(res, 400, { error: "Pick an athlete" });
         db.parentLinks ??= {};
         // One link per athlete: refreshing keeps the same link, so parents do not need a new one.
         let token = Object.entries(db.parentLinks).find(([, v]) => v.memberId === memberId)?.[0];
+        // After a server restart the coach's phone sends the old link back, so parents' links keep working.
+        const want = typeof b.token === "string" && /^[A-Za-z0-9_-]{24,64}$/.test(b.token) ? b.token : undefined;
+        if (!token && want && !db.parentLinks[want]) token = want;
         if (!token) token = randomBytes(24).toString("base64url");
         db.parentLinks[token] = { memberId, summary, createdAt: db.parentLinks[token]?.createdAt ?? Date.now() };
         persist(); return reply(res, 200, { token });
@@ -264,11 +286,19 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
     const url = new URL(req.url ?? "", "http://x"); const code = (url.searchParams.get("room") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
     if (!code) { ws.close(1008, "room required"); return; }
     const c: Client = { ws, room: code, coach: isCoach(url.searchParams.get("token")), runnerId: url.searchParams.get("runner") || undefined, deviceTag: randomUUID() };
-    if (!rooms.has(code)) { if (!c.coach) { send(ws, { type: "error", error: "Room not open. Ask your coach to start it." }); ws.close(1008); return; } rooms.set(code, { relay: initialRelay(), clients: new Set(), positions: new Map(), timing: emptyTiming() }); }
-    const room = rooms.get(code)!; room.clients.add(c); send(ws, roomState(room)); broadcast(room, roomState(room));
+    if (!rooms.has(code)) { if (!c.coach) { send(ws, { type: "error", error: "Room not open. Ask your coach to start it." }); ws.close(1008); return; } rooms.set(code, { relay: initialRelay(), clients: new Set(), positions: new Map(), timing: emptyTiming(), claims: new Map() }); }
+    const room = rooms.get(code)!;
+    // A runner name belongs to the first phone that used it in this room, so nobody can pretend to be another runner.
+    if (c.runnerId && !c.coach) {
+      const dev = (url.searchParams.get("device") ?? "").slice(0, 64), owner = room.claims.get(c.runnerId);
+      if (owner && owner !== dev) { send(ws, { type: "error", error: `${c.runnerId} is already in use on another phone. Ask your coach to release it.` }); ws.close(1008); return; }
+      if (dev) room.claims.set(c.runnerId, dev);
+    }
+    room.clients.add(c); send(ws, roomState(room)); broadcast(room, roomState(room));
     ws.on("message", (raw) => {
       let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
       const now = Date.now();
+      if (m.type === "release" && c.coach && typeof m.runnerId === "string") { room.claims.delete(m.runnerId); return; }
       if (m.type === "start" && c.coach) room.startedAt ??= now;
       else if (m.type === "setLead" && c.coach && typeof m.runnerId === "string") room.relay = relayReduce(room.relay, { type: "setLead", runnerId: m.runnerId, at: now });
       else if (m.type === "pass" && c.runnerId) room.relay = relayReduce(room.relay, { type: "pass", runnerId: c.runnerId });

@@ -196,3 +196,49 @@ describe("parent view links", () => {
     expect((await fetch(`${base}/parent/${token}`)).status).toBe(404);
   });
 });
+
+describe("named coach tokens", () => {
+  it("each coach has their own token, and the change log shows who did what", async () => {
+    const a = createApp({ coachTokens: { Sipho: "sipho-secret-123", Short: "x" } });
+    await new Promise<void>((r) => a.server.listen(0, r));
+    const u = `http://127.0.0.1:${(a.server.address() as AddressInfo).port}`;
+    const h = (t: string) => ({ authorization: `Bearer ${t}`, "content-type": "application/json" });
+    expect((await fetch(`${u}/notices`, { method: "POST", headers: h("x"), body: JSON.stringify({ text: "hi" }) })).status).toBe(401); // too short to be safe: ignored
+    expect((await fetch(`${u}/notices`, { method: "POST", headers: h("sipho-secret-123"), body: JSON.stringify({ text: "Long run Sunday" }) })).status).toBe(201);
+    const log = (await (await fetch(`${u}/audit`, { headers: h("sipho-secret-123") })).json()) as any[];
+    expect(log[0]).toMatchObject({ who: "Sipho", what: "POST /notices" });
+    expect((await fetch(`${u}/audit`)).status).toBe(401);
+    await a.close();
+  });
+});
+
+describe("club backup on the server", () => {
+  it("only coaches can save and fetch it, and only real backups are accepted", async () => {
+    const full = { app: "ivory-park-athletics-club", kind: "full-export", club: { members: [{ id: "m" }] }, history: [], ops: {} };
+    expect((await fetch(`${base}/backup`, { method: "POST", body: JSON.stringify(full) })).status).toBe(401);
+    expect((await fetch(`${base}/backup`, { method: "POST", headers: auth, body: JSON.stringify({ hello: 1 }) })).status).toBe(400);
+    expect((await fetch(`${base}/backup`, { method: "POST", headers: auth, body: JSON.stringify(full) })).status).toBe(200);
+    const got = (await (await fetch(`${base}/backup`, { headers: auth })).json()) as any;
+    expect(got.backup.club.members[0].id).toBe("m");
+    expect(got.by).toBe("Head coach");
+  });
+});
+
+describe("runner names in live rooms", () => {
+  it("a second phone cannot take a runner name until the coach releases it", async () => {
+    const coach = await open("room=CLAIM1&token=secret");
+    const a = await open("room=CLAIM1&runner=Sipho&device=phoneA");
+    const b = await open("room=CLAIM1&runner=Sipho&device=phoneB");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(b.msgs.some((m) => m.type === "error" && /already in use/.test(m.error))).toBe(true);
+    const again = await open("room=CLAIM1&runner=Sipho&device=phoneA"); // same phone reconnecting is fine
+    await new Promise((r) => setTimeout(r, 100));
+    expect(again.msgs.some((m) => m.type === "error")).toBe(false);
+    coach.ws.send(JSON.stringify({ type: "release", runnerId: "Sipho" }));
+    await new Promise((r) => setTimeout(r, 100));
+    const c = await open("room=CLAIM1&runner=Sipho&device=phoneB");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(c.msgs.some((m) => m.type === "error")).toBe(false);
+    for (const x of [coach, a, b, again, c]) x.ws.close();
+  });
+});

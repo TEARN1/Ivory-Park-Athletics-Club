@@ -27,7 +27,7 @@ function CoachSignIn() {
     </div>
   );
 }
-import Appearance, { SoundSettings, AICoachSettings } from "./Appearance";
+import Appearance, { SoundSettings, AICoachSettings, SimpleModeSettings } from "./Appearance";
 import ClubAdmin, { type PublishState } from "./ClubAdmin";
 import type { ClubData } from "../lib/club";
 
@@ -47,6 +47,7 @@ export default function Club({ cfg, setCfg, notices, prefs, setPrefs, club, setC
     <>
     <Appearance prefs={prefs} setPrefs={setPrefs} />
     <SoundSettings prefs={prefs} setPrefs={setPrefs} />
+    <SimpleModeSettings prefs={prefs} setPrefs={setPrefs} />
     <AICoachSettings prefs={prefs} setPrefs={setPrefs} />
     <section className="ipac-card">
       <div className="ipac-api-status-banner" style={{

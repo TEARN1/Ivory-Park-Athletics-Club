@@ -72,7 +72,19 @@ export function SoundSettings({ prefs, setPrefs }: { prefs: Prefs; setPrefs: (p:
   );
 }
 
-/** AI Head Coach & Intelligence Assistant settings */
+/** Simple mode: only what a coach needs to time a session. */
+export function SimpleModeSettings({ prefs, setPrefs }: { prefs: Prefs; setPrefs: (p: Prefs) => void }) {
+  const on = prefs.simpleMode === true;
+  return (
+    <section className="ipac-card" style={{ marginTop: "16px" }}>
+      <h2>Simple mode</h2>
+      <p className="ipac-hint">Shows only Session, Runners and Club, with no Map, Team or AI coach. Good for a new coach or a borrowed phone. Nothing is deleted; switch it off to get everything back.</p>
+      <button type="button" className={`ipac-btn ${on ? "ipac-btn-outline" : "ipac-btn-primary"}`} aria-pressed={on} onClick={() => setPrefs({ ...prefs, simpleMode: !on })}>{on ? "Turn simple mode off" : "Turn simple mode on"}</button>
+    </section>
+  );
+}
+
+/** AI coach settings */
 export function AICoachSettings({ prefs, setPrefs }: { prefs: Prefs; setPrefs: (p: Prefs) => void }) {
   const enabled = prefs.enableAICoach !== false;
   return (
@@ -92,7 +104,7 @@ export function AICoachSettings({ prefs, setPrefs }: { prefs: Prefs; setPrefs: (
         </span>
       </div>
       <p className="ipac-hint" style={{ margin: "6px 0 12px" }}>
-        Conversational coaching, live voice dialogue, pace-drop analysis, and route generator powered by Gemini Flash and Highveld offline intelligence.
+        Conversational coaching, live voice dialogue, pace-drop analysis, and route generator using Google Gemini when the club has set it up, or the offline coach otherwise.
       </p>
       <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
         {enabled ? (
