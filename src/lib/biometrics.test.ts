@@ -8,10 +8,7 @@ import {
   removeBiometricCredential,
   enrollAthleteBiometrics,
   authenticateWithBiometrics,
-  listFaceBiometrics,
-  saveAthleteFaceBiometric,
-  getAthleteFaceBiometric,
-  matchFaceToAthlete,
+  purgeStoredFacePhotos,
   type BiometricCredentialRecord,
 } from "./biometrics";
 import { DEFAULT_CLUB_PROFILES } from "./auth";
@@ -65,28 +62,20 @@ describe("Biometric Athlete Identification", () => {
     expect(getBiometricEnrollment("profile-asemahle-nkwali")).toBeNull();
   });
 
-  it("enrolls an athlete and enables biometric login", async () => {
-    const athlete = DEFAULT_CLUB_PROFILES[0]; // Asemahle Nkwali
+  it("refuses to enrol on a phone without fingerprint or face unlock (no fake sign-in)", async () => {
+    const athlete = DEFAULT_CLUB_PROFILES[0];
     const res = await enrollAthleteBiometrics(athlete);
-
-    expect(res.ok).toBe(true);
-    expect(res.credential).toBeDefined();
-    expect(res.credential?.athleteId).toBe(athlete.id);
-
-    const enrollment = getBiometricEnrollment(athlete.id);
-    expect(enrollment).not.toBeNull();
+    expect(res.ok).toBe(false);
+    expect(res.message).toContain("PIN");
+    expect(getBiometricEnrollment(athlete.id)).toBeNull();
   });
 
-  it("authenticates and identifies an athlete using enrolled biometrics", async () => {
-    const athlete = DEFAULT_CLUB_PROFILES[1]; // Siyavuya Thomas
-    await enrollAthleteBiometrics(athlete);
-
+  it("never signs in with an old simulated credential", async () => {
+    const athlete = DEFAULT_CLUB_PROFILES[1];
+    saveBiometricCredential({ athleteId: athlete.id, athleteName: athlete.name, bib: athlete.bib, credentialId: "bio-x", registeredAt: Date.now(), deviceType: "simulated" });
     const authRes = await authenticateWithBiometrics(athlete.id);
-    expect(authRes.ok).toBe(true);
-    expect(authRes.athlete).toBeDefined();
-    expect(authRes.athlete?.name).toBe("Siyavuya Thomas");
-    expect(authRes.athlete?.bib).toBe("1");
-    expect(authRes.message).toContain("Siyavuya Thomas");
+    expect(authRes.ok).toBe(false);
+    expect(authRes.athlete).toBeUndefined();
   });
 
   it("returns an error if authenticating with no biometric credentials enrolled", async () => {
@@ -96,25 +85,9 @@ describe("Biometric Athlete Identification", () => {
     expect(res.message).toContain("No biometric credentials enrolled");
   });
 
-  it("saves and matches face biometric records", () => {
-    const athlete = DEFAULT_CLUB_PROFILES[3]; // George Mmonwa
-    const sampleDataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
-
-    const saved = saveAthleteFaceBiometric(athlete.id, sampleDataUrl);
-    expect(saved.athleteId).toBe(athlete.id);
-    expect(saved.visualHash).toContain(athlete.id);
-
-    const list = listFaceBiometrics();
-    expect(list.length).toBe(1);
-
-    const record = getAthleteFaceBiometric(athlete.id);
-    expect(record).not.toBeNull();
-    expect(record?.photoDataUrl).toBe(sampleDataUrl);
-
-    // Matching
-    const match = matchFaceToAthlete(sampleDataUrl, DEFAULT_CLUB_PROFILES);
-    expect(match.matched).not.toBeNull();
-    expect(match.matched?.name).toBe("George Mmonwa");
-    expect(match.confidence).toBeGreaterThan(90);
+  it("removes face photos an older version saved, and never signs in without a real check", async () => {
+    localStorage.setItem("ipac_face_biometric_records", JSON.stringify([{ athleteId: "x", photoDataUrl: "data:image/jpeg;base64,AA" }]));
+    expect(purgeStoredFacePhotos()).toBeGreaterThanOrEqual(1);
+    expect(localStorage.getItem("ipac_face_biometric_records")).toBeNull();
   });
 });

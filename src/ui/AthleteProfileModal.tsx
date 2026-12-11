@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createAthleteProfile,
   listClubProfiles,
@@ -10,17 +10,11 @@ import {
 import { loadSupabaseConfig } from "../lib/supabase";
 import {
   authenticateWithBiometrics,
-  captureFaceSnapshot,
   enrollAthleteBiometrics,
-  getAthleteFaceBiometric,
   getBiometricEnrollment,
-  isCameraAvailable,
   isPlatformBiometricsSupported,
-  matchFaceToAthlete,
   removeBiometricCredential,
-  saveAthleteFaceBiometric,
-  startFaceCamera,
-  stopFaceCamera,
+  purgeStoredFacePhotos,
 } from "../lib/biometrics";
 import { say } from "../lib/sound";
 
@@ -46,14 +40,6 @@ export default function AthleteProfileModal({
   const [loading, setLoading] = useState<boolean>(false);
   const [biometricLoading, setBiometricLoading] = useState<boolean>(false);
   const [biometricsAvailable, setBiometricsAvailable] = useState<boolean>(true);
-  const [cameraAvailable, setCameraAvailable] = useState<boolean>(false);
-
-  // Camera Face Biometric State
-  const [cameraScanning, setCameraScanning] = useState<boolean>(false);
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [faceMatchResult, setFaceMatchResult] = useState<string | null>(null);
-  const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Registration Form State
   const [name, setName] = useState("");
@@ -78,17 +64,8 @@ export default function AthleteProfileModal({
     isPlatformBiometricsSupported().then((supported) => {
       setBiometricsAvailable(supported);
     });
-    setCameraAvailable(isCameraAvailable());
+    purgeStoredFacePhotos();
   }, []);
-
-  // Cleanup camera stream on unmount
-  useEffect(() => {
-    return () => {
-      if (cameraStream) {
-        stopFaceCamera(cameraStream);
-      }
-    };
-  }, [cameraStream]);
 
   const handleQuickSignIn = (profileId: string) => {
     setErr("");
@@ -119,56 +96,6 @@ export default function AthleteProfileModal({
       setErr((ex as Error).message);
     } finally {
       setBiometricLoading(false);
-    }
-  };
-
-  const handleStartCamera = async () => {
-    setErr("");
-    setFaceMatchResult(null);
-    setCapturedPhoto(null);
-    setCameraScanning(true);
-    // Short delay to allow video element to mount
-    setTimeout(async () => {
-      if (videoRef.current) {
-        const stream = await startFaceCamera(videoRef.current);
-        if (!stream) {
-          setErr("Could not access camera. Please verify camera permissions.");
-          setCameraScanning(false);
-          return;
-        }
-        setCameraStream(stream);
-      }
-    }, 100);
-  };
-
-  const handleStopCamera = () => {
-    if (cameraStream) {
-      stopFaceCamera(cameraStream);
-      setCameraStream(null);
-    }
-    setCameraScanning(false);
-  };
-
-  const handleCaptureFaceScan = () => {
-    if (!videoRef.current) return;
-    const photo = captureFaceSnapshot(videoRef.current);
-    if (!photo) {
-      setErr("Failed to capture image frame from camera");
-      return;
-    }
-    setCapturedPhoto(photo);
-    const result = matchFaceToAthlete(photo, profiles);
-    if (result.matched) {
-      setFaceMatchResult(result.message);
-      say(`Identified ${result.matched.name}`);
-      setTimeout(() => {
-        onAthleteChange(result.matched);
-        showToast(`Face Biometrics verified: ${result.matched?.name} (Bib ${result.matched?.bib})`);
-        handleStopCamera();
-        onClose();
-      }, 1400);
-    } else {
-      setFaceMatchResult(result.message);
     }
   };
 
@@ -248,7 +175,6 @@ export default function AthleteProfileModal({
   };
 
   const isEnrolled = currentAthlete ? !!getBiometricEnrollment(currentAthlete.id) : false;
-  const enrolledFace = currentAthlete ? getAthleteFaceBiometric(currentAthlete.id) : null;
 
   return (
     <div className="ipac-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -310,7 +236,6 @@ export default function AthleteProfileModal({
             onClick={() => {
               setTab("signin");
               setErr("");
-              handleStopCamera();
             }}
           >
             Identify &amp; Sign In
@@ -321,7 +246,6 @@ export default function AthleteProfileModal({
             onClick={() => {
               setTab("register");
               setErr("");
-              handleStopCamera();
             }}
           >
             Create Profile
@@ -333,7 +257,6 @@ export default function AthleteProfileModal({
               onClick={() => {
                 setTab("profile");
                 setErr("");
-                handleStopCamera();
               }}
             >
               My Biometrics &amp; Stats
@@ -382,10 +305,10 @@ export default function AthleteProfileModal({
                 </span>
               </div>
               <p style={{ margin: "0 0 12px", fontSize: "0.82rem", color: "#94a3b8" }}>
-                Use your device's fingerprint sensor, Touch ID, Face ID, or phone camera to verify athlete identity instantly.
+                Use this phone's own fingerprint or face unlock. Nothing about your fingerprint or face leaves the phone. No fingerprint reader? Use your PIN below.
               </p>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "8px" }}>
                 <button
                   type="button"
                   className="ipac-btn ipac-btn-hero"
@@ -399,63 +322,7 @@ export default function AthleteProfileModal({
                   <span>{biometricLoading ? "Scanning Biometrics..." : "Touch Fingerprint / Face"}</span>
                 </button>
 
-                <button
-                  type="button"
-                  className="ipac-btn ipac-btn-outline"
-                  onClick={cameraScanning ? handleStopCamera : handleStartCamera}
-                  style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", minHeight: "44px" }}
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                    <circle cx="12" cy="13" r="4" />
-                  </svg>
-                  <span>{cameraScanning ? "Close Camera" : "Scan Face with Camera"}</span>
-                </button>
               </div>
-
-              {/* Live Camera Scanner Box */}
-              {cameraScanning && (
-                <div style={{ marginTop: "14px", padding: "12px", background: "rgba(0, 0, 0, 0.4)", borderRadius: "12px", border: "1px solid rgba(56, 189, 248, 0.4)" }}>
-                  <div style={{ position: "relative", width: "100%", maxWidth: "340px", margin: "0 auto", borderRadius: "10px", overflow: "hidden", aspectRatio: "4/3", background: "#000" }}>
-                    <video ref={videoRef} autoPlay playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: "15%",
-                        left: "20%",
-                        width: "60%",
-                        height: "70%",
-                        border: "2px dashed #38bdf8",
-                        borderRadius: "50%",
-                        boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.45)",
-                        pointerEvents: "none",
-                      }}
-                    />
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "center", gap: "10px", marginTop: "10px" }}>
-                    <button
-                      type="button"
-                      className="ipac-btn ipac-btn-primary"
-                      onClick={handleCaptureFaceScan}
-                      style={{ padding: "8px 16px", fontWeight: 700 }}
-                    >
-                      Capture &amp; Match Face
-                    </button>
-                    <button
-                      type="button"
-                      className="ipac-btn ipac-btn-quiet"
-                      onClick={handleStopCamera}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  {faceMatchResult && (
-                    <div style={{ marginTop: "8px", textAlign: "center", fontSize: "0.85rem", color: "#38bdf8", fontWeight: 700 }}>
-                      {faceMatchResult}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Roster Selection for PIN or Manual Switch */}
