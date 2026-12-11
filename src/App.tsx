@@ -476,7 +476,7 @@ export default function App() {
             onTriggerAlarmScreen={triggerWakeUp}
           />
         </div>
-        <div hidden={tab !== "club"}><Club cfg={cfg} setCfg={setCfg} notices={notices} prefs={prefs} setPrefs={setPrefs} club={club} setClub={setClub} publish={publish} publishNow={publishNow} /><ClubTools club={club} setClub={setClub} history={history} setHistory={setHistory} isCoach={!!cfg.token} /></div>
+        <div hidden={tab !== "club"}><Club cfg={cfg} setCfg={setCfg} notices={notices} prefs={prefs} setPrefs={setPrefs} club={club} setClub={setClub} publish={publish} publishNow={publishNow} /><ClubTools club={club} setClub={setClub} history={history} setHistory={setHistory} isCoach={!!cfg.token} serverUrl={cfg.serverUrl} token={cfg.token} /></div>
       </main>
 
       {toast && (

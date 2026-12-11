@@ -5,15 +5,31 @@ import * as O from "../lib/clubOps";
 import { kvGet, kvSet } from "../lib/store";
 import { qrSvg } from "../lib/join";
 import { BIB_PREFIX } from "../ui/BibScanner";
+import { buildParentSummary } from "../lib/parentView";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => today().slice(0, 7);
 const fmtPace = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}/km`;
 
 /** Fees, kit, volunteers, challenges, injuries, privacy and data tools for coaches. */
-export default function ClubTools({ club, setClub, history, setHistory, isCoach }: {
-  club: ClubData; setClub: (c: ClubData) => void; history: Session[]; setHistory: (h: Session[]) => void; isCoach: boolean;
+export default function ClubTools({ club, setClub, history, setHistory, isCoach, serverUrl = "", token = "" }: {
+  club: ClubData; setClub: (c: ClubData) => void; history: Session[]; setHistory: (h: Session[]) => void; isCoach: boolean; serverUrl?: string; token?: string;
 }) {
+  const base = serverUrl.replace(/\/$/, "");
+  const [parentFor, setParentFor] = useState(""), [parentLinks, setParentLinks] = useState<{ token: string; memberId: string }[]>([]);
+  const api = async (path: string, init: RequestInit = {}) => {
+    const r = await fetch(base + path, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${token}` } });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Server said ${r.status}`); return j;
+  };
+  useEffect(() => { if (base && token) api("/parent-links").then(setParentLinks).catch(() => {}); }, [base, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const makeParentLink = async (memberId: string) => {
+    const m = club.members.find((x) => x.id === memberId); if (!m) return;
+    try {
+      const { token: t } = await api("/parent-links", { method: "POST", body: JSON.stringify({ memberId, summary: buildParentSummary(m, history, today()) }) });
+      setParentLinks([...parentLinks.filter((l) => l.memberId !== memberId), { token: t, memberId }]);
+      setMsg(`Parent link for ${m.name} is ready.`);
+    } catch (e) { setMsg((e as Error).message === "Failed to fetch" ? "Cannot reach the club server." : (e as Error).message); }
+  };
   const [ops, setOpsState] = useState<O.ClubOps>(O.emptyOps());
   const [msg, setMsg] = useState("");
   useEffect(() => { kvGet<O.ClubOps>("ops").then((v) => v && setOpsState({ ...O.emptyOps(), ...v })); }, []);
@@ -140,6 +156,24 @@ export default function ClubTools({ club, setClub, history, setHistory, isCoach 
             return <li key={s.name}><strong>{s.name}</strong>: {members.length} active athletes supported, {history.filter((h) => h.date.startsWith(thisMonth())).length} sessions and {st.totalKm} km run this month.</li>;
           })}</ul>
           {club.sponsors.length === 0 && <p className="ipac-hint">Add sponsors in the club admin section.</p>}
+        </section>
+
+        <section className="ipac-card">
+          <h2>Parent view</h2>
+          <p className="ipac-hint">A private, read-only page for a guardian: first name, attendance, recent runs and bests. No contact details. You can turn it off any time.</p>
+          {!base || !token ? <p className="ipac-hint">Needs the club server address and coach token (above).</p> : <>
+            <div className="ipac-form">
+              <select aria-label="Athlete for parent link" value={parentFor} onChange={(e) => setParentFor(e.target.value)}><option value="">Pick an athlete</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+              <button className="ipac-btn ipac-btn-primary" disabled={!parentFor} onClick={() => makeParentLink(parentFor)}>Make or refresh link</button>
+            </div>
+            <ul className="ipac-list">{parentLinks.map((l) => {
+              const m = club.members.find((x) => x.id === l.memberId), url = `${base}/parent/${l.token}`;
+              return <li key={l.token}>{m?.name ?? "Former member"}: <a href={url} target="_blank" rel="noreferrer">open</a>{" "}
+                {m && <a className="ipac-btn ipac-btn-quiet" target="_blank" rel="noreferrer" href={O.whatsappLink(`Hi, here is ${m.name.split(/\s+/)[0]}'s private page from Ivory Park Athletics Club: ${url}`, m.guardian?.phone)}>Send on WhatsApp</a>}{" "}
+                {m && <button className="ipac-btn ipac-btn-quiet" onClick={() => makeParentLink(m.id)}>Update</button>}{" "}
+                <button className="ipac-btn ipac-btn-quiet" onClick={() => api(`/parent-links/${l.token}`, { method: "DELETE" }).then(() => setParentLinks(parentLinks.filter((x) => x.token !== l.token))).catch((e) => setMsg(e.message))}>Turn off</button></li>;
+            })}</ul>
+          </>}
         </section>
 
         <section className="ipac-card">

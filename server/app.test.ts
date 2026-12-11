@@ -180,3 +180,19 @@ describe("live map and shared timing", () => {
     [coach, tk2, r, viewer].forEach((x) => x.ws.close());
   });
 });
+
+describe("parent view links", () => {
+  it("coach makes a private read-only link; it can be turned off", async () => {
+    const summary = { firstName: "Lerato", updatedAt: 0, sessionsThisMonth: 3, recent: [{ date: "2026-12-01", distanceKm: 5, time: "24:10", place: "2 of 9" }], bests: [], evil: "<script>" };
+    expect((await fetch(`${base}/parent-links`, { method: "POST", body: JSON.stringify({ memberId: "m1", summary }) })).status).toBe(401);
+    const { token } = (await (await fetch(`${base}/parent-links`, { method: "POST", headers: auth, body: JSON.stringify({ memberId: "m1", summary }) })).json()) as any;
+    expect(token.length).toBeGreaterThanOrEqual(24);
+    const again = (await (await fetch(`${base}/parent-links`, { method: "POST", headers: auth, body: JSON.stringify({ memberId: "m1", summary: { ...summary, sessionsThisMonth: 4 } }) })).json()) as any;
+    expect(again.token).toBe(token); // refreshing keeps the same link
+    const page = await (await fetch(`${base}/parent/${token}`)).text();
+    expect(page).toContain("Lerato"); expect(page).toContain("24:10"); expect(page).not.toContain("<script>");
+    expect((await fetch(`${base}/parent/${"x".repeat(32)}`)).status).toBe(404);
+    expect((await fetch(`${base}/parent-links/${token}`, { method: "DELETE", headers: auth })).status).toBe(200);
+    expect((await fetch(`${base}/parent/${token}`)).status).toBe(404);
+  });
+});

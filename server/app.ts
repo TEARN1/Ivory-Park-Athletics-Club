@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { timingSafeEqual, randomUUID, randomInt } from "node:crypto";
+import { timingSafeEqual, randomUUID, randomInt, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { initialRelay, relayReduce, type RelayState } from "../src/lib/relay";
 import { emptyTiming, timingReduce, type SharedTiming } from "../src/lib/timing";
 import { renderClubPage, renderResultsPage, sanitizeBundle, type PublicBundle } from "../src/lib/publicSite";
+import { renderParentPage, sanitizeParentSummary, type ParentSummary } from "../src/lib/parentView";
 
 export interface Options { coachToken?: string; dataFile?: string; allowedOrigin?: string; geminiApiKey?: string; geminiModels?: string[]; fetchImpl?: typeof fetch }
 
@@ -20,6 +21,7 @@ interface Db {
   sessions: any[];
   guests: { id: string; name: string; contact: string; consentAt: number }[];
   notices: { id: string; text: string; at: number }[];
+  parentLinks?: Record<string, { memberId: string; summary: ParentSummary; createdAt: number }>;
   aiConfig?: { apiKey?: string; apiUrl?: string; defaultDailyLimit?: number; updatedAt: number; updatedBy?: string };
 }
 interface Client { ws: WebSocket; room: string; runnerId?: string; coach: boolean; deviceTag: string }
@@ -181,6 +183,8 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
       if (req.method === "GET" && (path === "/club" || path === "/club/")) return html(res, 200, renderClubPage(db.public, rsvpCounts()));
       const rm = path.match(/^\/club\/results\/([\w-]{1,60})$/);
       if (req.method === "GET" && rm) { const h = renderResultsPage(db.public, rm[1]); return h ? html(res, 200, h) : html(res, 404, renderClubPage(db.public, rsvpCounts())); }
+      const pv = path.match(/^\/parent\/([A-Za-z0-9_-]{24,64})$/);
+      if (req.method === "GET" && pv) { const l = db.parentLinks?.[pv[1]]; return l ? html(res, 200, renderParentPage(l.summary)) : html(res, 404, "<!doctype html><p>This link has been turned off. Ask the coach for a new one.</p>"); }
       if (req.method === "GET" && path === "/public.json") return reply(res, 200, { bundle: db.public ?? null, counts: rsvpCounts() });
       const em = path.match(/^\/events\/([\w-]{1,60})\/(rsvp|rsvps)$/);
       if (em && em[2] === "rsvp" && req.method === "POST") {
@@ -195,7 +199,7 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
       if (path === "/notices" && req.method === "GET") return reply(res, 200, db.notices.slice(-20));
       const pm = path.match(/^\/programs(?:\/([A-Z0-9]{4,8}))?(?:\/([a-z]+))?$/);
       const programCoach = !!pm && ((req.method === "POST" && (!pm[1] || pm[2] === "close" || pm[2] === "assign")) || pm[2] === "joiners");
-      const needCoach = programCoach || (path === "/public" && req.method === "POST") || (path === "/club/ai-config" && req.method === "POST") || (!!em && em[2] === "rsvps") || ["/sync", "/sessions"].includes(path) || (path === "/notices" && req.method === "POST") || (path === "/guests" && req.method === "GET") || path.startsWith("/guests/");
+      const needCoach = programCoach || (path === "/public" && req.method === "POST") || (path === "/club/ai-config" && req.method === "POST") || (!!em && em[2] === "rsvps") || ["/sync", "/sessions"].includes(path) || (path === "/notices" && req.method === "POST") || path.startsWith("/parent-links") || (path === "/guests" && req.method === "GET") || path.startsWith("/guests/");
       if (needCoach && !opts.coachToken) return reply(res, 503, { error: "Coach token not configured on the server" });
       if (needCoach && !coach) return reply(res, 401, { error: "Coach token required" });
 
@@ -224,6 +228,19 @@ export function createApp(opts: Options): { server: Server; close: () => Promise
         rooms.forEach((r) => broadcast(r, { type: "notice", notice: n })); wss.clients.forEach((c) => send(c, { type: "notice", notice: n }));
         return reply(res, 201, n);
       }
+      if (path === "/parent-links" && req.method === "POST") {
+        const b = await readJson(req), memberId = clean(b.memberId, 80), summary = sanitizeParentSummary(b.summary);
+        if (!memberId || !summary) return reply(res, 400, { error: "Pick an athlete" });
+        db.parentLinks ??= {};
+        // One link per athlete: refreshing keeps the same link, so parents do not need a new one.
+        let token = Object.entries(db.parentLinks).find(([, v]) => v.memberId === memberId)?.[0];
+        if (!token) token = randomBytes(24).toString("base64url");
+        db.parentLinks[token] = { memberId, summary, createdAt: db.parentLinks[token]?.createdAt ?? Date.now() };
+        persist(); return reply(res, 200, { token });
+      }
+      if (path === "/parent-links" && req.method === "GET") return reply(res, 200, Object.entries(db.parentLinks ?? {}).map(([token, v]) => ({ token, memberId: v.memberId, createdAt: v.createdAt })));
+      const pl = path.match(/^\/parent-links\/([A-Za-z0-9_-]{24,64})$/);
+      if (pl && req.method === "DELETE") { if (db.parentLinks) delete db.parentLinks[pl[1]]; persist(); return reply(res, 200, { ok: true }); }
       if (path === "/club/ai-config" && req.method === "GET") return reply(res, 200, db.aiConfig || opts.geminiApiKey ? publicAiConfig() : null);
       if (path === "/coach/chat" && req.method === "POST") return await coachChat(req, res);
       if (path === "/club/ai-config" && req.method === "POST") {
