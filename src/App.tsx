@@ -15,6 +15,7 @@ import { archive, flushOutbox, kvGet, kvSet, loadRoutes, loadClub, loadConfig, l
 import { localDate } from "./lib/join";
 import Runners from "./tabs/Runners";
 import Club from "./tabs/Club";
+import ClubTools from "./tabs/ClubTools";
 import type { PublishState } from "./tabs/ClubAdmin";
 import { buildBundle } from "./lib/publicSite";
 import JoinPanel from "./tabs/JoinPanel";
@@ -474,7 +475,7 @@ export default function App() {
             onTriggerAlarmScreen={triggerWakeUp}
           />
         </div>
-        <div hidden={tab !== "club"}><Club cfg={cfg} setCfg={setCfg} notices={notices} prefs={prefs} setPrefs={setPrefs} club={club} setClub={setClub} publish={publish} publishNow={publishNow} /></div>
+        <div hidden={tab !== "club"}><Club cfg={cfg} setCfg={setCfg} notices={notices} prefs={prefs} setPrefs={setPrefs} club={club} setClub={setClub} publish={publish} publishNow={publishNow} /><ClubTools club={club} setClub={setClub} history={history} setHistory={setHistory} isCoach={!!cfg.token} /></div>
       </main>
 
       {toast && (
