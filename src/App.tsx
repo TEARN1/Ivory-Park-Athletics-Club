@@ -457,7 +457,7 @@ export default function App() {
       <main className="ipac-main">
         {err && <p role="alert" className="ipac-err">{err}</p>}
         <div hidden={tab !== "today"}><Today cfg={cfg} deepLink={deepLink} /></div>
-        <div hidden={tab !== "session"}><Session s={s} act={act} now={now} pending={pending} serverOn={!!(cfg.serverUrl && cfg.token)} toast={showToast} onEnd={onEnd} onNew={onNew} distances={prefs.distances} joinSlot={joinPanel()} members={club.members} onSaveMember={onSaveMember} onStart={startRace} announce={announce} safetyPaceSec={prefs.sound.safetyPaceSec} logo={logo} /></div>
+        <div hidden={tab !== "session"}><Session s={s} act={act} now={now} pending={pending} serverOn={!!(cfg.serverUrl && cfg.token)} toast={showToast} onEnd={onEnd} onNew={onNew} distances={prefs.distances} joinSlot={joinPanel()} members={club.members} onSaveMember={onSaveMember} onStart={startRace} announce={announce} safetyPaceSec={prefs.sound.safetyPaceSec} logo={logo} history={history} /></div>
         <div hidden={tab !== "runners"}><Runners club={club} setClub={setClub} history={history} today={localDate()} /></div>
         <div hidden={tab !== "map"}>
           <div className="ipac-seg" role="group" aria-label="Map views">

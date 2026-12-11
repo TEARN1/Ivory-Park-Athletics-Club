@@ -1,3 +1,4 @@
+import { newPersonalBests } from "../lib/clubOps";
 import { useEffect, useState, type ReactNode } from "react";
 import { sessionCsv, cgaAsaSanctionCsv, compressedSmsResults } from "../lib/csv";
 import * as C from "../lib/club";
@@ -18,6 +19,7 @@ export interface SessionProps {
   distances: number[]; joinSlot: ReactNode;
   members: C.Member[]; onSaveMember: (r: S.Runner) => void;
   onStart: () => void; announce: (kind: "finishes" | "laps", text: string) => void; safetyPaceSec: number; logo: string;
+  history?: S.Session[];
 }
 
 export default function Session(p: SessionProps) {
@@ -329,7 +331,8 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
 }
 
 /* ---------- 3. Results ---------- */
-function Done({ s, act, onNew, logo, toast, members }: SessionProps) {
+function Done({ s, act, onNew, logo, toast, members, history = [] }: SessionProps) {
+  const pbs = newPersonalBests(s, history);
   const rows = S.standings(s), out = S.stillRunning(s), median = S.groupMedianPace(s), [busy, setBusy] = useState(false);
   const [copiedSms, setCopiedSms] = useState(false);
   const share = async () => { setBusy(true); try { const how = await shareOrSave(await resultsImage(s, logo), `ipac-results-${s.date}.png`); toast(how === "saved" ? "Results image saved" : "Results image ready to share"); } catch (e) { toast((e as Error).message); } finally { setBusy(false); } };
@@ -353,6 +356,12 @@ function Done({ s, act, onNew, logo, toast, members }: SessionProps) {
           <div><b>{S.fmtPace(median)}</b><span>median pace</span></div>
         </div>
       </section>
+      {pbs.length > 0 && (
+        <section className="ipac-card" style={{ border: "2px solid var(--neon-green, #39d353)" }}>
+          <h2>New personal bests!</h2>
+          <ul className="ipac-list">{pbs.map((p) => <li key={p.runnerId}><strong>{p.name}</strong>: {S.fmtTime(p.ms)}{p.previousMs !== undefined ? ` (was ${S.fmtTime(p.previousMs)}, ${Math.round((p.previousMs - p.ms) / 1000)} s faster)` : " (first time at this distance)"}</li>)}</ul>
+        </section>
+      )}
       {s.mode && s.mode !== "race" && <WorkoutTable s={s} />}
       {s.mode === "reps" ? null : rows.length ? <Standings s={s} act={act} podium /> : <p className="ipac-empty">No finishers were recorded.</p>}
       {out.length > 0 && <section className="ipac-card"><h2>Did not finish</h2><p>{out.map((r) => S.label(r)).join(", ")}</p></section>}
