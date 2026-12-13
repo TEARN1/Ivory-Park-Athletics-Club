@@ -44,9 +44,16 @@ Not yet proven:
 - Live Gemini, Supabase sign-in and rules (need the owner's keys and project).
 - Camera QR scanning on a real phone.
 
+## 4b. Safety tools (built 2026-12-13, answer the weaknesses and threats review)
+- **Club health check** (Club tools, top): backups, parent consent, birth years, emergency contacts, unchecked routes, server and token, Gemini key, Supabase coach sign-in, battery. Red first, each with what to do. Logic in `src/lib/clubHealth.ts`.
+- **Practice run** (Session, tick before start): times never saved to results, PBs or the league. Use it for the mock Saturday.
+- **GPS accuracy test** (Map → Demo & GPS test): walk a known 400 m / 1 km / 5 km, see how far off each phone is.
+- **Low battery warning** on the timing screen below 30%.
+- Still needs people, not code: owner setup on Render and Supabase, a separate Supabase project, a POPIA information officer, walking routes, a second developer with access.
+
 ## 5. Next steps, in order
 1. **Owner setup:** set `COACH_TOKEN(S)` and `GEMINI_API_KEY` on Render; run `supabase/ipac_security.sql`; merge PR #1.
-2. **Mock Saturday:** time 5 to 10 people with two phones; write down every confusing moment here under "Findings".
+2. **Mock Saturday:** tick Practice run, time 5 to 10 people with two phones, run the GPS test on each phone, and clear the health check; write down every confusing moment here under "Findings".
 3. **Fix the findings** from the mock session before adding anything new.
 4. **Real session** with the club; check GPS on 3 different phones.
 5. **Only then** consider new features from `docs/backlog.md`.

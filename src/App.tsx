@@ -25,6 +25,7 @@ import Routes from "./tabs/Routes";
 import Session from "./tabs/Session";
 import Today from "./tabs/Today";
 import Demo from "./tabs/Demo";
+import GpsTest from "./ui/GpsTest";
 import TeamDispatch from "./tabs/TeamDispatch";
 import TourGuide from "./ui/TourGuide";
 // The AI coach is big: load it only when someone opens it, so the app starts fast on cheap phones.
@@ -451,11 +452,11 @@ export default function App() {
           <div className="ipac-seg" role="group" aria-label="Map views">
             <button aria-pressed={mapView === "live"} onClick={() => setMapView("live")}>Live</button>
             <button aria-pressed={mapView === "routes"} onClick={() => setMapView("routes")}>Routes</button>
-            <button aria-pressed={mapView === "demo"} onClick={() => setMapView("demo")}>Demo</button>
+            <button aria-pressed={mapView === "demo"} onClick={() => setMapView("demo")}>Demo &amp; GPS test</button>
           </div>
           <div hidden={mapView !== "live"}><Live s={s} act={act} cfg={cfg} running={ph === "running"} live={live} join={liveJoin} setJoin={setLiveJoin} trail={trail} members={club.members} routes={routes} /></div>
           <div hidden={mapView !== "routes"}><Routes distances={prefs.distances} router={cfg.router} /></div>
-          {mapView === "demo" && <div><Demo /></div>}
+          {mapView === "demo" && <div><Demo /><GpsTest /></div>}
         </div>
         <div hidden={tab !== "dispatch"}>
           <TeamDispatch

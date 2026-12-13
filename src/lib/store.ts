@@ -42,6 +42,7 @@ export const loadConfig = async (): Promise<Config> => { const c = await kvGet<C
 export const saveConfig = (c: Config) => kvSet("config", c);
 export const loadHistory = async () => (await kvGet<Session[]>("history")) ?? [];
 export async function archive(s: Session) {
+  if (s.practice) return; // practice runs are never saved or uploaded
   await kvSet("history", [...(await loadHistory()).filter((x) => x.id !== s.id), s].slice(-200));
   const box = (await kvGet<Session[]>("outbox")) ?? [];
   await kvSet("outbox", [...box.filter((x) => x.id !== s.id), s]);

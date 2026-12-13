@@ -16,6 +16,7 @@ export interface Session {
   marks?: Record<string, (number | null)[]>;            // laps: elapsed at each lap; reps: time for each rep
   repStarts?: number[]; restUntil?: number;
   groups?: { id: string; name: string; paceSec: number }[]; // pace groups with a target pace
+  practice?: boolean;                 // practice run: not saved to results, PBs or the league
 }
 export interface Row { runner: Runner; elapsedMs: number; rank: number; paceSecPerKm: number; gapMs: number }
 

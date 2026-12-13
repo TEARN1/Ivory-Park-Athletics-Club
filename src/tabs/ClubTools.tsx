@@ -6,6 +6,7 @@ import { kvGet, kvSet } from "../lib/store";
 import { qrSvg } from "../lib/join";
 import { BIB_PREFIX } from "../ui/BibScanner";
 import { buildParentSummary } from "../lib/parentView";
+import HealthCheck from "../ui/HealthCheck";
 import { backupIsStale, backupNow, fetchServerBackup, lastBackupAt } from "../lib/autoBackup";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -82,6 +83,7 @@ export default function ClubTools({ club, setClub, history, setHistory, isCoach,
 
   return (
     <>
+      <HealthCheck club={club} serverUrl={serverUrl} token={token} />
       {msg && <p role="status" className="ipac-hint">{msg}</p>}
 
       <section className="ipac-card">

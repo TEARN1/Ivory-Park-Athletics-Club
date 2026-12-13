@@ -10,6 +10,7 @@ import * as W from "../lib/workout";
 import * as H from "../lib/handicap";
 import BibScanner from "../ui/BibScanner";
 import FirstSaturday from "../ui/FirstSaturday";
+import BatteryWarning from "../ui/BatteryWarning";
 import { beep, say } from "../lib/sound";
 import { Confirm, download } from "../ui";
 import { authenticateWithBiometrics } from "../lib/biometrics";
@@ -42,6 +43,7 @@ function Setup({ s, act, pending, serverOn, distances, joinSlot, members, onSave
   const regulars = notIn.filter((m) => !C.needsConsent(m, yr)), blocked = notIn.filter((m) => C.needsConsent(m, yr));
   return (
     <>
+      <BatteryWarning />
       <FirstSaturday />
       <TypeCard s={s} act={act} distances={distances} />
       <details className="ipac-more">
@@ -289,6 +291,7 @@ function RaceRunning({ s, act, now, toast, onEnd, announce, members, safetyPaceS
   };
   return (
     <>
+      <BatteryWarning />
       {H.isHandicap(s) && <StartCalls s={s} now={now} />}
       <section className="ipac-clockcard" aria-label="Race clock">
         <div className="ipac-live"><i /> {laps ? `Laps · ${laps.count} x ${laps.km * 1000} m` : `Race clock · ${s.distanceKm} km`}</div>
@@ -411,6 +414,7 @@ function Done({ s, act, onNew, logo, toast, members, history = [] }: SessionProp
   };
   return (
     <>
+      {s.practice && <p className="ipac-banner" role="status">Practice run: these times are not saved to results, PBs or the league.</p>}
       <section className="ipac-card">
         <h2>Results · {s.mode === "reps" && s.reps ? `${s.reps.count} x ${s.reps.km * 1000} m` : s.mode === "laps" && s.laps ? `${s.laps.count} laps of ${s.laps.km * 1000} m` : `${s.distanceKm} km`}</h2>
         <div className="ipac-stats">
@@ -510,6 +514,10 @@ function TypeCard({ s, act, distances }: { s: S.Session; act: Act; distances: nu
           <p className="ipac-hint">{mode === "laps" ? `Set now: ${s.laps?.count} x ${(s.laps?.km ?? 0) * 1000} m (${s.distanceKm} km). Tap each runner every lap.` : `Set now: ${s.reps?.count} x ${(s.reps?.km ?? 0) * 1000} m with ${s.reps?.restSec} s rest. Everyone starts each rep together.`}</p>
         </form>
       )}
+      <label className="ipac-check" style={{ marginTop: 10 }}>
+        <input type="checkbox" checked={!!s.practice} disabled={s.startedAt !== undefined} onChange={(e) => act((x) => ({ ...x, practice: e.target.checked || undefined }))} />
+        Practice run (for trying the app: times are not saved to results, PBs or the league)
+      </label>
     </section>
   );
 }
