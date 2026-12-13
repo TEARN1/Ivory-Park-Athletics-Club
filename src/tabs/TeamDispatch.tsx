@@ -439,14 +439,23 @@ export default function TeamDispatch({
               type="button"
               className="ipac-btn ipac-btn-primary"
               style={{ fontSize: "0.88rem" }}
-              onClick={() => {
-                const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-                setMembers((prev) => prev.map((m) => ({ ...m, readAt: nowTime })));
-                testAlarmSound();
-                setStatusMsg(`Alarm dispatched to squad for ${alarm.time}. Audio test verified.`);
+              onClick={async () => {
+                // A web app cannot set alarms on other phones. It can send a calendar reminder that rings on each athlete's phone once they add it.
+                const file = new File([alarmCalendarFile(alarm)], "ipac-wake-up.ics", { type: "text/calendar" });
+                const text = `${shareText}\n\nOpen the attached file and tap Add/Save so your phone rings at ${alarm.time}.`;
+                try {
+                  if (navigator.canShare?.({ files: [file] })) {
+                    await navigator.share({ files: [file], text, title: "IPAC wake-up" });
+                    setStatusMsg("Shared. Each athlete must open the file and tap Add/Save; only then will their phone ring.");
+                    return;
+                  }
+                } catch (e) { if ((e as Error).name === "AbortError") return; }
+                const url = URL.createObjectURL(file);
+                const a = document.createElement("a"); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+                setStatusMsg("Saved ipac-wake-up.ics. Send that file in the WhatsApp group; each athlete opens it and taps Add/Save so their phone rings.");
               }}
             >
-              Dispatch Alarm to Squad
+              Send wake-up reminder to squad
             </button>
 
             <button
@@ -539,7 +548,7 @@ export default function TeamDispatch({
           <div>
             <h3 style={{ margin: 0, fontSize: "1.15rem" }}>Athlete Roster &amp; Direct Communication</h3>
             <p className="ipac-hint" style={{ margin: 0 }}>
-              Track who is awake and initiate direct individual calls or status updates.
+              You fill this in: when an athlete replies on WhatsApp or you call them, mark them Awake, Needs pickup or Cannot make it. The app cannot see who opened the reminder.
             </p>
           </div>
           <div style={{ display: "flex", gap: "6px" }}>
@@ -558,7 +567,7 @@ export default function TeamDispatch({
               <tr>
                 <th>Athlete</th>
                 <th>Status</th>
-                <th>Seen</th>
+                <th>Updated</th>
                 <th>Check-in</th>
                 <th>Location</th>
                 <th>Direct Communication</th>
@@ -604,12 +613,12 @@ export default function TeamDispatch({
                         ? "En Route"
                         : m.checkInState === "absent"
                         ? "Cannot Make It"
-                        : "Pending (Unopened)"}
+                        : "Not heard from yet"}
                     </span>
                   </td>
                   <td>{m.readAt || "–"}</td>
                   <td>{m.checkInAt || "–"}</td>
-                  <td>{m.locationNote || "Ivory Park"}</td>
+                  <td>{m.locationNote || "–"}</td>
                   <td>
                     <div style={{ display: "flex", gap: "4px" }}>
                       <button

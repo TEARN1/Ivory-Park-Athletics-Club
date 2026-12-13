@@ -64,6 +64,8 @@ Not yet proven:
 - 2026-12-13 · Today card · "Biometrics Active" always shown; unclear how to check in · fixed 74fba8c
 - 2026-12-13 · Map · Style buttons, GPS prompt, Export/Expand and live stats covered each other on phones; Find covered the credits · fixed (one wrapping top bar)
 - 2026-12-13 · Team tab alarm · Promised to ring "with zero data" but only rings while the app is open · now says so, plus "Add to my phone's calendar" which rings with the app closed
+- 2026-12-13 · Team tab · "Dispatch Alarm to Squad" only played a sound on the coach's phone and marked everyone as seen · now "Send wake-up reminder to squad" shares a calendar file; athletes add it and their own phone rings. Table says the coach fills it in
+- 2026-12-13 · Map · A moving dot ran along routes and looked like your own GPS position · removed
 
 ## 7. How to keep this plan alive
 - Every change: does it follow section 2? If it changes a decision in section 3, ask the owner first.

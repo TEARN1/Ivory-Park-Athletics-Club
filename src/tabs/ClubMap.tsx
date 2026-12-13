@@ -523,30 +523,9 @@ export default function ClubMap({
 
     drawRoute(m, line);
 
-    // Animated directional route tracer (traveling indicator along the route)
-    if (line && line.length > 2) {
-      if (!tracerPin.current) {
-        const tel = document.createElement("div");
-        tel.className = "maplibregl-marker ipac-pin-me";
-        tracerPin.current = new ml.Marker({ element: tel }).setLngLat([line[0].lon, line[0].lat]).addTo(m);
-      }
-
-      let step = 0;
-      const animateRoute = () => {
-        step = (step + 1) % (line.length * 4);
-        const idx = Math.floor(step / 4);
-        if (line[idx] && tracerPin.current) {
-          tracerPin.current.setLngLat([line[idx].lon, line[idx].lat]);
-        }
-        animFrame.current = requestAnimationFrame(animateRoute);
-      };
-      if (animFrame.current) cancelAnimationFrame(animFrame.current);
-      animFrame.current = requestAnimationFrame(animateRoute);
-    } else if (tracerPin.current) {
-      tracerPin.current.remove();
-      tracerPin.current = null;
-      if (animFrame.current) cancelAnimationFrame(animFrame.current);
-    }
+    // No moving dot along the route: it looked like the user's own GPS position and kept the phone busy.
+    if (tracerPin.current) { tracerPin.current.remove(); tracerPin.current = null; }
+    if (animFrame.current) cancelAnimationFrame(animFrame.current);
 
     const pts = [...routeMarkers, ...(line ?? [])];
     if (!fitted.current && pts.length && !center) {
