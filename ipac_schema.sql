@@ -121,22 +121,7 @@ ALTER TABLE public.ipac_alarms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ipac_notices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ipac_coach_chats ENABLE ROW LEVEL SECURITY;
 
--- Allow public read of club notices, routes, and active programs
-CREATE POLICY "Public Read Notices" ON public.ipac_notices FOR SELECT USING (true);
-CREATE POLICY "Public Read Routes" ON public.ipac_routes FOR SELECT USING (true);
-CREATE POLICY "Public Read Sessions" ON public.ipac_sessions FOR SELECT USING (true);
-CREATE POLICY "Public Read Attendance" ON public.ipac_attendance FOR SELECT USING (true);
-CREATE POLICY "Public Read Alarms" ON public.ipac_alarms FOR SELECT USING (true);
-CREATE POLICY "Public Read Profiles" ON public.ipac_profiles FOR SELECT USING (true);
-CREATE POLICY "Athletes Read Own Chats" ON public.ipac_coach_chats FOR SELECT USING (true);
-
--- Allow authenticated coaches and athletes to insert and update
-CREATE POLICY "Allow Insert Notices" ON public.ipac_notices FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow Insert Sessions" ON public.ipac_sessions FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow Insert Attendance" ON public.ipac_attendance FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow Insert Alarms" ON public.ipac_alarms FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow Insert Profiles" ON public.ipac_profiles FOR INSERT WITH CHECK (true);
-CREATE POLICY "Athletes Insert Own Chats" ON public.ipac_coach_chats FOR INSERT WITH CHECK (true);
+-- Access rules live in supabase/ipac_security.sql. Run that file after this one.
 
 -- =========================================================================
 -- 10. IPAC CLUB SETTINGS (Shared AI config across squad devices)
@@ -149,6 +134,4 @@ CREATE TABLE IF NOT EXISTS public.ipac_club_settings (
 
 ALTER TABLE public.ipac_club_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Public Read Club Settings" ON public.ipac_club_settings FOR SELECT USING (true);
-CREATE POLICY "Allow Upsert Club Settings" ON public.ipac_club_settings FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow Update Club Settings" ON public.ipac_club_settings FOR UPDATE USING (true) WITH CHECK (true);
+-- Policies: see supabase/ipac_security.sql

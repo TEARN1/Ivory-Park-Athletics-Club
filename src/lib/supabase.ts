@@ -117,3 +117,34 @@ export async function testSupabaseConnection(url?: string, anonKey?: string): Pr
     };
   }
 }
+
+/* ---------- Coach sign-in (needed by the security rules in supabase/ipac_security.sql) ---------- */
+
+/** Emails a one-time sign-in link. No password is stored in the app. */
+export async function sendCoachSignInLink(email: string): Promise<{ ok: boolean; message: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, message: "Save the Supabase address and key first." };
+  const e = email.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return { ok: false, message: "Type a valid email address." };
+  const redirect = typeof location !== "undefined" ? location.origin + location.pathname : undefined;
+  const { error } = await client.auth.signInWithOtp({ email: e, options: { emailRedirectTo: redirect, shouldCreateUser: false } });
+  return error
+    ? { ok: false, message: /signups not allowed|not found/i.test(error.message) ? "That email has no account yet. Add the coach in Supabase first (see README)." : error.message }
+    : { ok: true, message: `Sign-in link sent to ${e}. Open it on this phone.` };
+}
+
+export interface CoachStatus { signedIn: boolean; email?: string; isCoach: boolean }
+
+export async function getCoachStatus(): Promise<CoachStatus> {
+  const client = getSupabaseClient();
+  if (!client) return { signedIn: false, isCoach: false };
+  const { data } = await client.auth.getSession();
+  const user = data.session?.user;
+  if (!user) return { signedIn: false, isCoach: false };
+  const { data: prof } = await client.from(IPAC_TABLES.PROFILES).select("role").eq("id", user.id).maybeSingle();
+  return { signedIn: true, email: user.email ?? undefined, isCoach: prof?.role === "coach" };
+}
+
+export async function signOutCoach(): Promise<void> {
+  await getSupabaseClient()?.auth.signOut();
+}

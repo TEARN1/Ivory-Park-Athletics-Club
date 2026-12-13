@@ -232,7 +232,7 @@ export const OVERVIEW_TOUR_STEPS: TourStep[] = [
   {
     id: "team-dispatch",
     selector: ".ipac-nav",
-    title: "Team Hub & Offline Wake-Up Alarms",
+    title: "Team & Offline Wake-Up Alarms",
     badge: "Coach Dispatch",
     description: "Coaches schedule morning wake-up alarms that ring on athletes' phones offline, optimize minibus taxi pickup routes, and make direct 1-on-1 calls.",
     actionHint: "Includes microphone loopback tests and athlete read receipts.",

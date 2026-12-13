@@ -134,7 +134,7 @@ export default function ClubMap({
   zoom,
   fullscreen,
   onToggleFullscreen,
-  floatingContent,
+  floatingContent, topContent,
 }: {
   markers?: MapMarker[];
   line?: LatLon[];
@@ -145,6 +145,8 @@ export default function ClubMap({
   fullscreen?: boolean;
   onToggleFullscreen?: () => void;
   floatingContent?: ReactNode;
+  /** Shown inside the top bar under the controls (e.g. live stats), so it never covers them. */
+  topContent?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
@@ -307,6 +309,8 @@ export default function ClubMap({
       });
 
       m.on("load", () => {
+        // Keep the map credits folded into the small "i" button so they don't cover the map on phones.
+        box.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
         if (!gone) setState("ready");
       });
     }).catch(() => !gone && setState("fallback"));
@@ -519,30 +523,9 @@ export default function ClubMap({
 
     drawRoute(m, line);
 
-    // Animated directional route tracer (traveling indicator along the route)
-    if (line && line.length > 2) {
-      if (!tracerPin.current) {
-        const tel = document.createElement("div");
-        tel.className = "maplibregl-marker ipac-pin-me";
-        tracerPin.current = new ml.Marker({ element: tel }).setLngLat([line[0].lon, line[0].lat]).addTo(m);
-      }
-
-      let step = 0;
-      const animateRoute = () => {
-        step = (step + 1) % (line.length * 4);
-        const idx = Math.floor(step / 4);
-        if (line[idx] && tracerPin.current) {
-          tracerPin.current.setLngLat([line[idx].lon, line[idx].lat]);
-        }
-        animFrame.current = requestAnimationFrame(animateRoute);
-      };
-      if (animFrame.current) cancelAnimationFrame(animFrame.current);
-      animFrame.current = requestAnimationFrame(animateRoute);
-    } else if (tracerPin.current) {
-      tracerPin.current.remove();
-      tracerPin.current = null;
-      if (animFrame.current) cancelAnimationFrame(animFrame.current);
-    }
+    // No moving dot along the route: it looked like the user's own GPS position and kept the phone busy.
+    if (tracerPin.current) { tracerPin.current.remove(); tracerPin.current = null; }
+    if (animFrame.current) cancelAnimationFrame(animFrame.current);
 
     const pts = [...routeMarkers, ...(line ?? [])];
     if (!fitted.current && pts.length && !center) {
@@ -562,18 +545,8 @@ export default function ClubMap({
     <div className={`ipac-mapwrap ${fullscreen ? "fullscreen" : ""}`}>
       <div ref={box} className="ipac-mlmap" role="region" aria-label={label} />
       
-      {/* Zero-API-Key Map Source Badge & GPS Accuracy Pill (Bottom-Left) */}
-      <div className="ipac-map-engine-pill">
-        Free OpenStreetMap {userLoc ? `· Live GPS (±${userLoc.accuracy}m)` : ""}
-      </div>
-
-      {/* Geolocation Request Notice if not yet granted */}
-      {locPerm !== "granted" && (
-        <div className="ipac-map-loc-banner" role="status" onClick={requestLocation}>
-          <span>Tap to enable high-accuracy athlete GPS navigation</span>
-          <button type="button" className="ipac-btn ipac-btn-small" style={{ marginLeft: "8px" }}>Enable GPS</button>
-        </div>
-      )}
+      {/* GPS accuracy, only while GPS is on (map credits are in the "i" button) */}
+      {userLoc && <div className="ipac-map-engine-pill">GPS ±{userLoc.accuracy} m</div>}
 
       {/* Screenshot status toast */}
       {screenshotMsg && (
@@ -582,6 +555,8 @@ export default function ClubMap({
         </div>
       )}
 
+      {/* One top bar: map style on the left, actions on the right, GPS prompt underneath. Nothing overlaps. */}
+      <div className="ipac-map-topbar">
       {/* Top-Left: Basemap Style Switcher */}
       <div className="ipac-map-layer-selector" role="group" aria-label="Map Basemap Style">
         {(["streets", "dark", "topo", "satellite"] as const).map((l) => (
@@ -629,6 +604,17 @@ export default function ClubMap({
             {fullscreen ? "Exit" : "Expand"}
           </button>
         )}
+      </div>
+
+      {/* Geolocation Request Notice if not yet granted */}
+      {locPerm !== "granted" && (
+        <div className="ipac-map-loc-banner" role="status" onClick={requestLocation}>
+          <span>Show my position on the map</span>
+          <button type="button" className="ipac-btn ipac-btn-small" style={{ marginLeft: "8px" }}>Enable GPS</button>
+        </div>
+      )}
+
+        {topContent && <div className="ipac-map-topcontent">{topContent}</div>}
       </div>
 
       {floatingContent}

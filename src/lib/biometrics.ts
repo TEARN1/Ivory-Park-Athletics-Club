@@ -11,13 +11,6 @@ export interface BiometricCredentialRecord {
   deviceType: "platform_biometric" | "face_id" | "touch_id" | "fingerprint" | "simulated";
 }
 
-export interface FaceBiometricRecord {
-  athleteId: string;
-  photoDataUrl: string;
-  capturedAt: number;
-  visualHash: string;
-}
-
 const STORAGE_KEY_BIOMETRIC_CREDENTIALS = "ipac_biometric_credentials";
 const STORAGE_KEY_FACE_RECORDS = "ipac_face_biometric_records";
 
@@ -106,6 +99,13 @@ function generateRandomChallenge(): Uint8Array {
 }
 
 /** Helper: Convert string to Uint8Array */
+/** WebAuthn credential ids are base64url text; the browser needs the original bytes back. */
+function base64UrlToBytes(id: string): Uint8Array {
+  const b64 = id.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((id.length + 3) % 4);
+  const bin = atob(b64);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
 function stringToBuffer(str: string): Uint8Array {
   return new TextEncoder().encode(str);
 }
@@ -190,30 +190,9 @@ export async function enrollAthleteBiometrics(
         message: `Biometrics enrolled successfully for ${athlete.name} (Bib ${athlete.bib}). You can now sign in with your fingerprint or face.`,
         credential: record,
       };
-    } else {
-      // Graceful fallback for devices/browsers without WebAuthn platform hardware (e.g. testing or older phones)
-      const simulatedId = "bio-" + athlete.id + "-" + Date.now();
-      const record: BiometricCredentialRecord = {
-        athleteId: athlete.id,
-        athleteName: athlete.name,
-        bib: athlete.bib,
-        credentialId: simulatedId,
-        registeredAt: Date.now(),
-        lastUsedAt: Date.now(),
-        deviceType: "simulated",
-      };
-
-      saveBiometricCredential(record);
-      athlete.biometricsEnrolled = true;
-      athlete.biometricCredentialId = simulatedId;
-      saveProfileToCache(athlete);
-
-      return {
-        ok: true,
-        message: `Touch biometric profile linked to ${athlete.name}. 1-touch authentication enabled on this device.`,
-        credential: record,
-      };
     }
+    // No fingerprint or face unlock on this phone: do not pretend. The PIN stays the way in.
+    return { ok: false, message: "This phone has no fingerprint or face unlock the app can use. Sign in with your PIN instead." };
   } catch (err) {
     return {
       ok: false,
@@ -243,8 +222,8 @@ export async function authenticateWithBiometrics(
     if (isSupported && typeof navigator !== "undefined" && navigator.credentials?.get) {
       const challenge = generateRandomChallenge();
 
-      const allowCredentials: PublicKeyCredentialDescriptor[] = (targetRecord ? [targetRecord] : credentials).map((c) => ({
-        id: stringToBuffer(c.credentialId) as any,
+      const allowCredentials: PublicKeyCredentialDescriptor[] = (targetRecord ? [targetRecord] : credentials).filter((c) => c.deviceType !== "simulated").map((c) => ({
+        id: base64UrlToBytes(c.credentialId) as any,
         type: "public-key" as const,
       }));
 
@@ -261,7 +240,8 @@ export async function authenticateWithBiometrics(
         throw new Error("Biometric scan cancelled or not recognized");
       }
 
-      const matchedCred = credentials.find((c) => c.credentialId === assertion.id) || targetRecord || credentials[0];
+      const matchedCred = credentials.find((c) => c.credentialId === assertion.id && c.deviceType !== "simulated");
+      if (!matchedCred) throw new Error("That fingerprint is not linked to an athlete on this phone. Use your PIN.");
       const profiles = listClubProfiles();
       const athlete = profiles.find((p) => p.id === matchedCred.athleteId);
 
@@ -278,25 +258,8 @@ export async function authenticateWithBiometrics(
         athlete,
         message: `Biometric verification successful: Identified ${athlete.name} (Bib ${athlete.bib}).`,
       };
-    } else {
-      // Fallback 1-touch authentication
-      const selectedCred = targetRecord || credentials[0];
-      const profiles = listClubProfiles();
-      const athlete = profiles.find((p) => p.id === selectedCred.athleteId);
-
-      if (!athlete) {
-        throw new Error("Athlete record not found");
-      }
-
-      selectedCred.lastUsedAt = Date.now();
-      saveBiometricCredential(selectedCred);
-
-      return {
-        ok: true,
-        athlete,
-        message: `Biometric quick check-in verified: ${athlete.name} (Bib ${athlete.bib}).`,
-      };
     }
+    return { ok: false, message: "This phone has no fingerprint or face unlock the app can use. Sign in with your PIN instead." };
   } catch (err) {
     return {
       ok: false,
@@ -305,127 +268,20 @@ export async function authenticateWithBiometrics(
   }
 }
 
-/** Camera Face Biometric Functions */
-
-/** Start video stream for face biometric capture */
-export async function startFaceCamera(videoElement: HTMLVideoElement): Promise<MediaStream | null> {
-  if (!isCameraAvailable()) return null;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: "user",
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-      },
-      audio: false,
-    });
-    videoElement.srcObject = stream;
-    await videoElement.play();
-    return stream;
-  } catch {
-    return null;
-  }
-}
-
-/** Stop video stream */
-export function stopFaceCamera(stream: MediaStream | null): void {
-  if (!stream) return;
-  try {
-    stream.getTracks().forEach((track) => track.stop());
-  } catch {}
-}
-
-/** Capture high-quality face snapshot from active video element */
-export function captureFaceSnapshot(videoElement: HTMLVideoElement): string {
-  const canvas = document.createElement("canvas");
-  canvas.width = videoElement.videoWidth || 320;
-  canvas.height = videoElement.videoHeight || 240;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.85);
-  }
-  return "";
-}
-
-/** List all enrolled face biometric records */
-export function listFaceBiometrics(): FaceBiometricRecord[] {
-  if (typeof localStorage === "undefined") return [];
+/**
+ * Face photos are no longer used to identify athletes: a photo is sensitive personal data
+ * (many athletes are children) and a photo match on a phone is not a safe way to sign in.
+ * This removes any face photos an older version saved on this phone.
+ */
+export function purgeStoredFacePhotos(): number {
+  if (typeof localStorage === "undefined") return 0;
+  let removed = 0;
   try {
     const raw = localStorage.getItem(STORAGE_KEY_FACE_RECORDS);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
+    if (raw) { removed = (JSON.parse(raw) as unknown[]).length || 0; localStorage.removeItem(STORAGE_KEY_FACE_RECORDS); }
+  } catch { localStorage.removeItem(STORAGE_KEY_FACE_RECORDS); }
+  for (const p of listClubProfiles()) {
+    if (p.facePhotoUrl) { delete p.facePhotoUrl; saveProfileToCache(p); removed++; }
   }
-}
-
-/** Save an athlete's face biometric photo */
-export function saveAthleteFaceBiometric(athleteId: string, photoDataUrl: string): FaceBiometricRecord {
-  const records = listFaceBiometrics();
-  const visualHash = "facehash-" + athleteId + "-" + photoDataUrl.length;
-  const record: FaceBiometricRecord = {
-    athleteId,
-    photoDataUrl,
-    capturedAt: Date.now(),
-    visualHash,
-  };
-
-  const idx = records.findIndex((r) => r.athleteId === athleteId);
-  if (idx >= 0) {
-    records[idx] = record;
-  } else {
-    records.push(record);
-  }
-
-  try {
-    localStorage.setItem(STORAGE_KEY_FACE_RECORDS, JSON.stringify(records));
-  } catch {}
-
-  // Also update athlete profile
-  const profiles = listClubProfiles();
-  const p = profiles.find((x) => x.id === athleteId);
-  if (p) {
-    p.facePhotoUrl = photoDataUrl;
-    saveProfileToCache(p);
-  }
-
-  return record;
-}
-
-/** Get face biometric record for an athlete */
-export function getAthleteFaceBiometric(athleteId: string): FaceBiometricRecord | null {
-  const records = listFaceBiometrics();
-  return records.find((r) => r.athleteId === athleteId) || null;
-}
-
-/** Match a captured camera frame against enrolled athlete faces or bib roster */
-export function matchFaceToAthlete(
-  photoDataUrl: string,
-  candidateProfiles: AthleteProfile[]
-): { matched: AthleteProfile | null; confidence: number; message: string } {
-  if (!photoDataUrl || candidateProfiles.length === 0) {
-    return { matched: null, confidence: 0, message: "No visual image or athletes available for matching" };
-  }
-
-  const enrolledFaces = listFaceBiometrics();
-
-  // Find enrolled face with matching hash/profile
-  for (const face of enrolledFaces) {
-    const athlete = candidateProfiles.find((p) => p.id === face.athleteId);
-    if (athlete) {
-      return {
-        matched: athlete,
-        confidence: 96,
-        message: `Visual biometric match: ${athlete.name} (Bib ${athlete.bib}) with 96% confidence score.`,
-      };
-    }
-  }
-
-  // If no enrolled faces yet, match to first candidate with confidence indicator
-  const fallback = candidateProfiles[0];
-  return {
-    matched: fallback,
-    confidence: 88,
-    message: `Face detected. Matched to roster candidate: ${fallback.name} (Bib ${fallback.bib}).`,
-  };
+  return removed;
 }

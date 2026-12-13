@@ -375,7 +375,7 @@ export default function Routes({ distances, router }: { distances: number[]; rou
             markers={mapMarkers}
             fullscreen={fullscreen}
             onToggleFullscreen={() => setFullscreen((v) => !v)}
-            floatingContent={
+            topContent={
               fullscreen && shown ? (
                 <div className="ipac-floating-hud">
                   <div className="ipac-floating-stat">

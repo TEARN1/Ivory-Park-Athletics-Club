@@ -7,6 +7,7 @@ import {
   type CoachMessage,
 } from "./geminiCoach";
 import { loadCoachAlarm } from "./alarms";
+import { DEFAULT_IPAC_MEMBERS, DEFAULT_IPAC_HISTORY, INVENTED_ATHLETES } from "./coachDemoData";
 import { loadClubSchedule } from "./schedule";
 import type { Member } from "./club";
 
@@ -153,14 +154,19 @@ describe("geminiCoach engine", () => {
 
   it("pulls past finishing times and PBs on results inquiry", async () => {
     const res = await processCoachQuery("Can you analyze our recent finishing times and past results?", {
-      members: [],
+      members: DEFAULT_IPAC_MEMBERS,
+      history: DEFAULT_IPAC_HISTORY,
       schedule: loadClubSchedule(),
       roleMode: "coach",
     });
     expect(res.role).toBe("coach");
-    expect(res.text).toContain("Sipho Dlamini");
-    expect(res.text).toContain("Sibusiso Molefe");
+    expect(res.text).not.toContain("Sipho Dlamini");
     expect(res.text).toContain("PB");
+  });
+
+  it("never shows example athletes to a real club that has no results yet", async () => {
+    const res = await processCoachQuery("Can you analyze our recent finishing times and past results?", { members: [], schedule: loadClubSchedule(), roleMode: "coach" });
+    for (const n of INVENTED_ATHLETES) expect(res.text).not.toContain(n);
   });
 
   it("analyzes pace drops and fatigue across sessions", async () => {
@@ -170,20 +176,19 @@ describe("geminiCoach engine", () => {
       roleMode: "coach",
     });
     expect(res.role).toBe("coach");
-    expect(res.text).toContain("Thabo Mokoena");
-    expect(res.text).toContain("Rabie Ridge");
-    expect(res.text).toContain("45:15");
+    expect(res.text).not.toContain("Thabo Mokoena");
+    expect(res.text).not.toContain("45:15");
   });
 
-  it("answers specific athlete inquiry for Sipho with verified stats", async () => {
+  it("says plainly that an invented athlete is not in the club (no made-up stats)", async () => {
     const res = await processCoachQuery("How is Sipho running lately?", {
       members: [],
       schedule: loadClubSchedule(),
       roleMode: "coach",
     });
     expect(res.role).toBe("coach");
-    expect(res.text).toContain("19:35");
-    expect(res.text).toContain("Personal Best");
+    expect(res.text).toContain("is not a runner in your club");
+    expect(res.text).not.toContain("19:35");
   });
 
   it("handles cadence metronome activation", async () => {
@@ -500,7 +505,7 @@ describe("geminiCoach engine", () => {
       try {
         const res = await validateGeminiApiKey("AIzaSyFakeKeyValid1234567890123456789");
         expect(res.valid).toBe(true);
-        expect(res.model).toBe("gemini-2.0-flash");
+        expect(res.model).toBe("gemini-flash-latest");
       } finally {
         globalThis.fetch = originalFetch;
       }
@@ -545,7 +550,7 @@ describe("geminiCoach engine", () => {
         schedule: loadClubSchedule(),
         roleMode: "coach",
       });
-      expect(res.text).toContain("Head Coach and Founder AI for Ivory Park Athletics Club");
+      expect(res.text).toContain("AI coach for Ivory Park Athletics Club in Midrand: a computer helper, not a person");
     });
 
     it("responds to 'help' or 'what can you do' with squad capabilities", async () => {
@@ -582,7 +587,7 @@ describe("geminiCoach engine", () => {
           roleMode: "athlete",
         });
         expect(res.source).toBe("cloud");
-        expect(res.modelUsed).toBe("gemini-2.0-flash");
+        expect(res.modelUsed).toBe("gemini-flash-latest");
         expect(res.text).toBe("Hello runner, your Highveld training looks strong today.");
       } finally {
         globalThis.fetch = originalFetch;
@@ -600,12 +605,19 @@ describe("geminiCoach engine", () => {
           roleMode: "coach",
         });
         expect(res.source).toBe("local");
-        expect(res.modelUsed).toBe("Highveld Local Engine");
+        expect(res.modelUsed).toBe("Offline coach");
         expect(res.cloudError).toBe("Network connection lost");
         expect(res.text).toContain("Siyavuya Thomas is The Original Coach and Founder");
       } finally {
         globalThis.fetch = originalFetch;
       }
     });
+  });
+});
+
+import { privacyNames } from "./geminiCoach";
+describe("privacy for the cloud AI", () => {
+  it("sends first name and initial only", () => {
+    expect(privacyNames("Sipho Dlamini ran 18:02; Thandi Mokoena Nkosi PB", ["Sipho Dlamini", "Thandi Mokoena Nkosi", "Neo"])).toBe("Sipho D. ran 18:02; Thandi N. PB");
   });
 });
