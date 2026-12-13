@@ -377,10 +377,8 @@ export default function Live({ s, act, cfg, running, live, join, setJoin, trail,
             markers={allMarkers}
             fullscreen={fullscreen}
             onToggleFullscreen={() => setFullscreen((v) => !v)}
-            floatingContent={
-              fullscreen ? (
-                <>
-                  <div className="ipac-floating-hud">
+            topContent={fullscreen ? (
+                <div className="ipac-floating-hud">
                     <div className="ipac-floating-stat">
                       <span className="ipac-hud-highlight">{fmtMetres(distM)}</span>
                       <small className="ipac-floating-stat-label">Dist</small>
@@ -403,7 +401,10 @@ export default function Live({ s, act, cfg, running, live, join, setJoin, trail,
                       <small className="ipac-floating-stat-label">Pacer</small>
                     </div>
                   </div>
-
+            ) : null}
+            floatingContent={
+              fullscreen ? (
+                <>
                   <div className="ipac-floating-bottom-bar">
                     {!gps ? (
                       <button type="button" className="ipac-btn ipac-btn-primary" onClick={startTracking}>

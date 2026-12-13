@@ -7,6 +7,7 @@ import {
   type AlarmTone,
   type CoachAlarm,
   type TargetSquad,
+  alarmCalendarFile,
 } from "../lib/alarms";
 import { qrSvg } from "../lib/join";
 import { playAlarmTone, playToneSweep, say, vibrate } from "../lib/sound";
@@ -282,9 +283,9 @@ export default function TeamDispatch({
       <section className="ipac-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
           <div>
-            <h2 style={{ margin: 0 }}>Coach Morning Wake-Up Alarm (Offline)</h2>
+            <h2 style={{ margin: 0 }}>Morning wake-up alarm</h2>
             <p className="ipac-hint" style={{ margin: 0 }}>
-              Set waking alarms and training programs that ring reliably even when athlete mobile data is off.
+              Set the wake-up time for a training morning and share it with the athletes. No mobile data is needed.
             </p>
           </div>
           <span className="ipac-rank-badge" style={{ fontSize: "1rem", padding: "4px 12px" }}>
@@ -295,8 +296,12 @@ export default function TeamDispatch({
         {alarm.enabled && (
           <div className="ipac-alarm-banner">
             <span>
-              <b>Active Offline:</b> This alarm is stored locally and will trigger audio &amp; speech synthesis at {alarm.time} with zero data.
+              <b>Important:</b> this alarm only rings while the app is open on screen. If the phone is locked or the app is closed, it stays silent. For a wake-up you can trust, tap <b>Add to my phone's calendar</b>: your calendar will ring at {alarm.time} even with the app closed.
             </span>
+            <button type="button" className="ipac-btn ipac-btn-primary" style={{ fontSize: "0.82rem" }} onClick={() => {
+              const url = URL.createObjectURL(new Blob([alarmCalendarFile(alarm)], { type: "text/calendar" }));
+              const a = document.createElement("a"); a.href = url; a.download = "ipac-wake-up.ics"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+            }}>Add to my phone's calendar</button>
             <button
               type="button"
               className="ipac-btn ipac-btn-quiet"

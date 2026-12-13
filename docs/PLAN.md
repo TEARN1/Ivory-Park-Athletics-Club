@@ -38,6 +38,7 @@ If a feature does not help one of these three on a Saturday morning at the track
 Built and tested (279 automated tests, browser checks): timing (race, laps, intervals, handicap starts, bib scan and keypad), club list, results and PBs, league, parent links, fees/kit/volunteers/injury checks, printable bibs, live rooms with privacy zone, routes and map, AI coach (Gemini through the server, offline coach fallback), backups to server and Supabase, per-coach tokens with a change log, first-time checklist, simple mode.
 
 Not yet proven:
+- The calendar wake-up on Android and iPhone calendars.
 - Never used at a real track session.
 - GPS accuracy on real phones in Ivory Park.
 - Live Gemini, Supabase sign-in and rules (need the owner's keys and project).
@@ -54,6 +55,8 @@ Not yet proven:
 (Add one line per problem found: date, screen, what happened, fixed in which commit.)
 - 2026-12-13 · Bottom bar · Empty space with 4 tabs · fixed 74fba8c
 - 2026-12-13 · Today card · "Biometrics Active" always shown; unclear how to check in · fixed 74fba8c
+- 2026-12-13 · Map · Style buttons, GPS prompt, Export/Expand and live stats covered each other on phones; Find covered the credits · fixed (one wrapping top bar)
+- 2026-12-13 · Team tab alarm · Promised to ring "with zero data" but only rings while the app is open · now says so, plus "Add to my phone's calendar" which rings with the app closed
 
 ## 7. How to keep this plan alive
 - Every change: does it follow section 2? If it changes a decision in section 3, ask the owner first.

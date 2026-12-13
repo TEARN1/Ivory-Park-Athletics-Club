@@ -191,3 +191,25 @@ export function saveAthleteCheckIn(checkIn: AthleteAlarmCheckIn): Record<string,
     return {};
   }
 }
+
+/**
+ * A calendar file (.ics) for the next wake-up, with a reminder that rings at the alarm time.
+ * Phone calendars ring even when this app is closed or the screen is locked, unlike the in-app alarm.
+ */
+export function alarmCalendarFile(alarm: CoachAlarm, now = new Date()): string {
+  const [h, m] = alarm.time.split(":").map(Number);
+  const at = new Date(now); at.setHours(h, m, 0, 0);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const local = (d: Date) => `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`;
+  const esc = (t: string) => t.replace(/[\\,;]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+  const end = new Date(at.getTime() + 15 * 60_000);
+  return [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//IPAC//Wake-up//EN", "BEGIN:VEVENT",
+    `UID:ipac-wake-${local(at)}@ipac`, `DTSTAMP:${local(now)}`, `DTSTART:${local(at)}`, `DTEND:${local(end)}`,
+    `SUMMARY:${esc("IPAC wake-up: " + alarm.programTitle)}`,
+    `DESCRIPTION:${esc(`Meet at ${alarm.meetupPoint}${alarm.departureTime ? `, leaving ${alarm.departureTime}` : ""}.`)}`,
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT0M", `DESCRIPTION:${esc("Wake up for " + alarm.programTitle)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n");
+}

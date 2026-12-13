@@ -57,3 +57,13 @@ describe("handicap safety", () => {
     expect(safetyAlerts(s, 740_000).map((a) => a.runnerId)).toEqual([]); // fast starts at 750 s
   });
 });
+
+import { alarmCalendarFile, defaultCoachAlarm } from "./alarms";
+describe("wake-up calendar file", () => {
+  it("makes a calendar event that rings at the next alarm time", () => {
+    const ics = alarmCalendarFile({ ...defaultCoachAlarm(), time: "04:30" }, new Date(2026, 11, 13, 20, 0));
+    expect(ics).toContain("DTSTART:20261214T043000"); // tomorrow, because 04:30 has passed
+    expect(ics).toContain("BEGIN:VALARM");
+    expect(ics).toContain("TRIGGER:PT0M");
+  });
+});
