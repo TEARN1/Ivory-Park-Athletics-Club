@@ -1,5 +1,7 @@
 # Ivory Park Athletics Club
 
+> The current plan, rules and decisions are in [docs/PLAN.md](docs/PLAN.md).
+
 Offline-first session timer, live relay and route planner for the club. Works without data and without personal phones.
 
 ## What it does
