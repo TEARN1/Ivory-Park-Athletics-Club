@@ -823,7 +823,8 @@ input[type=checkbox] {
   bottom: 0;
   z-index: 6;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr); /* as many equal slots as there are tabs (4 for athletes, 6 for coaches) */
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(242, 245, 255, 0.92) 100%);
   backdrop-filter: blur(20px) saturate(190%);
   -webkit-backdrop-filter: blur(20px) saturate(190%);

@@ -104,9 +104,11 @@ function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; se
     <section className="ipac-card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
         <h2 style={{ margin: 0 }}>Today at Ivory Park AC</h2>
-        <span style={{ fontSize: "0.74rem", background: "rgba(56, 189, 248, 0.15)", color: "#38bdf8", padding: "2px 8px", borderRadius: "8px", fontWeight: 700 }}>
-          Biometrics Active
-        </span>
+        {currentAthlete?.biometricsEnrolled && (
+          <span style={{ fontSize: "0.74rem", background: "rgba(56, 189, 248, 0.15)", color: "#38bdf8", padding: "2px 8px", borderRadius: "8px", fontWeight: 700 }}>
+            Fingerprint set up
+          </span>
+        )}
       </div>
 
       {currentAthlete && (
@@ -167,7 +169,7 @@ function TodayRun({ cfg, deepLink }: { cfg: Config; deepLink: { code: string; se
             />
           </label>
           <p className="ipac-hint" style={{ marginTop: "6px" }}>
-            All timing and session tracking runs 100% offline on this device. Tap Fingerprint check-in or enter your name above.
+            Type your name once and this phone remembers it. To check in for a run, scan your coach's QR code or open the join link they send; your bib number then appears here. Fingerprint check-in works after you set up your fingerprint in Profile.
           </p>
           {err && <p role="alert" className="ipac-err">{err}</p>}
         </div>
