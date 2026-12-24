@@ -823,7 +823,8 @@ input[type=checkbox] {
   bottom: 0;
   z-index: 6;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr); /* as many equal slots as there are tabs (4 for athletes, 6 for coaches) */
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(242, 245, 255, 0.92) 100%);
   backdrop-filter: blur(20px) saturate(190%);
   -webkit-backdrop-filter: blur(20px) saturate(190%);
@@ -4056,3 +4057,51 @@ body.has-fullscreen-map .ipac-main {
   font-size: 1.4rem;
   line-height: 1;
 }
+
+/* Race-day: header buttons big enough to hit with a thumb in a hurry (at least 40 px). */
+.ipac-head .ipac-themebtn { min-width: 40px !important; min-height: 40px !important; }
+/* "More" sections: a clear, full-width tap target. */
+.ipac-more > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.ipac-more > summary::-webkit-details-marker { display: none; }
+.ipac-more > summary::after { content: " ▾"; }
+.ipac-more[open] > summary::after { content: " ▴"; }
+
+/* Map top bar: style switcher (left), actions (right), GPS prompt and live stats underneath.
+   Everything sits in one flowing bar, so on a small phone it wraps instead of overlapping. */
+.ipac-map-topbar {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 8px));
+  left: max(8px, env(safe-area-inset-left, 8px));
+  right: max(8px, env(safe-area-inset-right, 8px));
+  z-index: 35;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+.ipac-map-topbar > * { pointer-events: auto; }
+.ipac-map-topbar .ipac-map-layer-selector,
+.ipac-map-topbar .ipac-map-top-actions,
+.ipac-map-topbar .ipac-map-loc-banner,
+.ipac-map-topbar .ipac-floating-hud {
+  position: static !important;
+  top: auto !important; left: auto !important; right: auto !important;
+  transform: none !important;
+  margin: 0;
+}
+.ipac-map-topbar .ipac-map-loc-banner,
+.ipac-map-topcontent { flex: 1 1 100%; display: flex; justify-content: center; }
+.ipac-map-topbar .ipac-map-loc-banner { border-radius: 14px; padding: 6px 10px; font-size: 0.8rem; }
+.ipac-map-topbar .ipac-floating-hud { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+.ipac-map-topbar .ipac-map-layer-btn { min-height: 32px; }
+.ipac-map-topbar .ipac-map-ctrl-btn { min-height: 32px; max-height: none; }
+
+/* Zoom and Find buttons sit above the map credits ("i") in the corner instead of covering them. */
+.ipac-map-nav-dock { bottom: max(40px, calc(env(safe-area-inset-bottom, 0px) + 40px)) !important; }
+.ipac-mlmap .maplibregl-ctrl-bottom-right { z-index: 36; }
+.ipac-map-topbar .ipac-map-loc-banner { justify-content: space-between; padding: 4px 6px 4px 12px; }
+.ipac-map-topbar .ipac-map-loc-banner .ipac-btn { min-height: 32px; padding: 4px 12px; font-size: 0.8rem; margin-left: 8px; }
+/* Map credits "i" button: keep its own size (app-wide button rules made it tall with a repeated icon). */
+.ipac-mlmap .maplibregl-ctrl-attrib-button { min-height: 24px !important; height: 24px !important; width: 24px !important; background-repeat: no-repeat !important; }

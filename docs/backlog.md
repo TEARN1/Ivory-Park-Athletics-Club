@@ -30,7 +30,7 @@
 
 ## 20 ideas: status
 Built: 1, 2, 6, 7, 8, 9, 10, 11, 12 (image only, no PDF), 14, 15 (adjustable), 16 (several timekeepers only), 17, 18, 19, 20.
-Not wanted: 3 (WhatsApp/SMS/push), 4 (accounts and PINs), 5 (permanent database, to confirm), 13 (languages), photo finish and bib scanning.
+Not wanted: 3 (WhatsApp/SMS/push), 4 (accounts and PINs; superseded 2026-12: athlete PINs are now required, see docs/PLAN.md), 5 (permanent database, to confirm), 13 (languages), photo finish and bib scanning.
 
 ### The original list
 1. Road-based routes (OpenStreetMap routing) with a coach "checked and safe" tick before sharing.

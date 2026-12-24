@@ -160,7 +160,7 @@ describe("aiQuota module", () => {
     expect(res.error).toContain("Please enter");
   });
 
-  it("seamlessly routes athlete to Highveld Local Engine when daily share is exhausted", async () => {
+  it("seamlessly routes athlete to Offline coach when daily share is exhausted", async () => {
     saveClubAiConfig({ defaultDailyLimit: 1 });
     consumeProfileAiShare(dummyAthlete); // 1 used out of 1
 
@@ -177,7 +177,7 @@ describe("aiQuota module", () => {
 
     expect(coachRes.source).toBe("local");
     expect(coachRes.text).toContain("[Highveld Fair Share Notice]");
-    expect(coachRes.text).toContain("Switched to Highveld Local Engine so other squad members receive their fair share");
+    expect(coachRes.text).toContain("Switched to Offline coach so other squad members receive their fair share");
     expect(coachRes.quotaShare?.remaining).toBe(0);
   });
 });

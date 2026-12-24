@@ -354,6 +354,18 @@ export default function Live({ s, act, cfg, running, live, join, setJoin, trail,
         </div>
 
         {gpsErr && <p role="alert" className="ipac-err" style={{ marginTop: "8px" }}>{gpsErr}</p>}
+        {cfg.token && live.state && live.state.runners.length > 0 && (
+          <details className="ipac-more" style={{ marginTop: 8 }}>
+            <summary className="ipac-btn ipac-btn-quiet">Runner phones ({live.state.runners.length})</summary>
+            <p className="ipac-hint">Each runner name is locked to the first phone that used it. If a runner changes phones, release their name.</p>
+            {live.state.runners.map((id) => (
+              <div key={id} className="ipac-row2" style={{ alignItems: "center" }}>
+                <span>{id}</span>
+                <button type="button" className="ipac-btn ipac-btn-quiet" onClick={() => live.send({ type: "release", runnerId: id })}>Release</button>
+              </div>
+            ))}
+          </details>
+        )}
 
         {/* Map Viewport */}
         <div className="ipac-map-viewport" style={{ marginTop: "10px" }}>
@@ -365,10 +377,8 @@ export default function Live({ s, act, cfg, running, live, join, setJoin, trail,
             markers={allMarkers}
             fullscreen={fullscreen}
             onToggleFullscreen={() => setFullscreen((v) => !v)}
-            floatingContent={
-              fullscreen ? (
-                <>
-                  <div className="ipac-floating-hud">
+            topContent={fullscreen ? (
+                <div className="ipac-floating-hud">
                     <div className="ipac-floating-stat">
                       <span className="ipac-hud-highlight">{fmtMetres(distM)}</span>
                       <small className="ipac-floating-stat-label">Dist</small>
@@ -391,7 +401,10 @@ export default function Live({ s, act, cfg, running, live, join, setJoin, trail,
                       <small className="ipac-floating-stat-label">Pacer</small>
                     </div>
                   </div>
-
+            ) : null}
+            floatingContent={
+              fullscreen ? (
+                <>
                   <div className="ipac-floating-bottom-bar">
                     {!gps ? (
                       <button type="button" className="ipac-btn ipac-btn-primary" onClick={startTracking}>

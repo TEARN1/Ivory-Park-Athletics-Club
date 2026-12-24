@@ -171,7 +171,7 @@ export default function HeaderMenu({
               <div>
                 <div style={{ fontSize: "0.85rem", fontWeight: 700, marginBottom: "4px" }}>Guest Athlete</div>
                 <p style={{ margin: "0 0 8px", fontSize: "0.74rem", color: "#94a3b8" }}>
-                  Sign in with your 4-digit PIN to save private coach chats &amp; stats.
+                  Sign in with your PIN to save private coach chats &amp; stats.
                 </p>
                 <button
                   type="button"
@@ -290,7 +290,7 @@ export default function HeaderMenu({
                   <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
                 </svg>
                 <div>
-                  <div>AI Head Coach &amp; Live Voice</div>
+                  <div>AI coach (chat and voice)</div>
                   <div style={{ fontSize: "0.72rem", color: "#94a3b8", fontWeight: 400 }}>Voice call, split analysis &amp; advice</div>
                 </div>
               </button>

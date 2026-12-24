@@ -58,7 +58,7 @@ describe("Private Athlete Chat Storage & Isolation", () => {
 
   it("creates general welcome message for guest", () => {
     const welcome = createWelcomeMessage(null);
-    expect(welcome.text).toContain("Sanibonani! Head Coach and Founder here");
+    expect(welcome.text).toContain("AI coach (a computer, not a person)");
   });
 
   it("strictly isolates chats between two athletes", () => {

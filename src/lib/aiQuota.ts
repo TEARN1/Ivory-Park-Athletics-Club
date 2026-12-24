@@ -161,7 +161,8 @@ export async function syncClubAiConfigToCloud(
     try {
       const { error } = await client.from(IPAC_TABLES.CLUB_SETTINGS).upsert({
         key: "club_ai_config",
-        value: JSON.stringify(config),
+        // Never store the Gemini key in Supabase: anyone with the app could read it.
+        value: JSON.stringify({ ...config, apiKey: "" }),
         updated_at: new Date().toISOString(),
       });
 
@@ -196,6 +197,18 @@ export async function fetchClubAiConfigFromCloud(serverUrl?: string): Promise<Cl
       const res = await fetch(endpoint);
       if (res.ok) {
         const data = await res.json();
+        // New servers keep the Gemini key to themselves and answer on /coach/chat.
+        if (data && data.hasKey) {
+          const remote: ClubAiConfig = {
+            apiKey: "",
+            apiUrl: serverUrl.replace(/\/$/, "") + "/coach/chat",
+            defaultDailyLimit: typeof data.defaultDailyLimit === "number" ? data.defaultDailyLimit : DEFAULT_DAILY_SHARE_LIMIT,
+            updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : Date.now(),
+            updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : "Club Admin",
+          };
+          persistClubAiConfigLocally(remote);
+          return remote;
+        }
         if (data && (data.apiKey || data.apiUrl)) {
           const remote: ClubAiConfig = {
             apiKey: typeof data.apiKey === "string" ? data.apiKey : "",
@@ -262,7 +275,8 @@ function decodeBase64Utf8(b64: string): string {
 export function buildClubAiShareLink(baseUrl: string, config?: ClubAiConfig): string {
   const cfg = config || loadClubAiConfig();
   const payload = JSON.stringify({
-    k: cfg.apiKey || "",
+    // A server link (/coach/chat) is shared instead of the raw key whenever one is set.
+    k: cfg.apiUrl ? "" : cfg.apiKey || "",
     u: cfg.apiUrl || "",
     l: cfg.defaultDailyLimit || DEFAULT_DAILY_SHARE_LIMIT,
     b: cfg.updatedBy || "Club Admin",

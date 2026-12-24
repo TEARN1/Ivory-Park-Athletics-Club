@@ -6,8 +6,16 @@ import type { Seen } from "./livemap";
 export interface LiveState { relay: RelayState; startedAt?: number; beacon?: Seen; positions: Seen[]; timing: SharedTiming; serverNow: number; runners: string[] }
 export interface LiveJoin { room: string; me: string; share: boolean }
 export interface Notice { id: string; text: string; at: number }
+/** A random key that stays on this phone, so the server knows a runner name belongs to this phone. */
+export function deviceKey(): string {
+  try {
+    let k = localStorage.getItem("ipac-device-key");
+    if (!k) { k = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("ipac-device-key", k); }
+    return k;
+  } catch { return ""; }
+}
 export const wsUrl = (server: string, room: string, runner: string, token: string) => {
-  const q = new URLSearchParams({ room }); if (runner) q.set("runner", runner); if (token) q.set("token", token);
+  const q = new URLSearchParams({ room }); if (runner) { q.set("runner", runner); q.set("device", deviceKey()); } if (token) q.set("token", token);
   return server.replace(/\/$/, "").replace(/^http/, "ws") + "/live?" + q;
 };
 /** Connects to a live room; reconnects with backoff. `send` is a no-op while offline. */
